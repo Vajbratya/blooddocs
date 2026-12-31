@@ -1,5 +1,6 @@
 // Serves the repository and opens pages in a real browser. ENGINE=firefox or ENGINE=webkit runs the
-// same tests there.
+// same tests there. SLOW=3 waits three times as long wherever a test gives the page time to settle,
+// which the shared machines of a CI service need.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -37,7 +38,13 @@ export async function open(url, options = {}) {
   const { args = [], ...more } = options;
   const b = await playwright[engine].launch(engine === 'chromium' ? { args } : {});
   const c = await b.newContext({ viewport: { width: 1280, height: 800 }, ...more });
+  const patient = (p) => {
+    const wait = p.waitForTimeout.bind(p);
+    p.waitForTimeout = (t) => wait(t * (+process.env.SLOW || 1));
+  };
   const p = await c.newPage();
+  patient(p);
+  c.on('page', patient);
   p.errs = [];
   p.on('pageerror', (e) => {
     p.errs.push(String(e));

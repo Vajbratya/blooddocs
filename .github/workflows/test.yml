@@ -24,3 +24,5 @@ jobs:
       - run: npx tsc -p test
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node test/run.mjs ${{ matrix.browser }}
+        env:
+          SLOW: 3
