@@ -95,7 +95,7 @@ fn one_blk(mut d: Doc, b: u32) {
 }
 
 fn attr(mut d: Doc, b: u32, key: u32, val: u32) {
-    if d.blks[b].a[key] == val { return }
+    if d.blks[b].a[ix(key)] == val || shut(d, b) { return }
     one_blk(mut d, b)
     put_set(mut d, key, val)
 }
@@ -115,11 +115,18 @@ pub fn style_here(mut d: Doc) -> Style {
     s
 }
 
+/// Whether a lock keeps text out of where the caret is. A new block after a locked one is fine.
+pub fn bars(d: Doc, block: bool) -> bool { shut(d, d.fb) && !(block && d.fo == d.blks[d.fb].vlen) }
+
 /// Types text, or drops in a fragment whose blocks are described by `attrs`.
 pub fn insert(mut d: Doc, src: [u16], attrs: [u32], kind: u32) {
     tx(mut d, kind)
     erase(mut d)
     if src.len() == 0 {
+        done(mut d)
+        return
+    }
+    if bars(d, src[0] == RS) {
         done(mut d)
         return
     }
@@ -163,6 +170,11 @@ pub fn enter(mut d: Doc) {
     let t = kind_of(d, b)
     let ind = d.blks[b].a[1]
     let n = d.blks[b].vlen
+    if shut(d, b) {
+        if d.fo == n { split_to(mut d, T_PARA, 0) }
+        done(mut d)
+        return
+    }
     if t == T_CODE || t == T_ROW {
         let from = d.text.len().to_u32()
         let ol = slot_at(d, b, d.fo)
@@ -224,6 +236,7 @@ pub fn remove(mut d: Doc, back: bool) {
 fn join(mut d: Doc, p: u32, x: u32) {
     let pt = kind_of(d, p)
     let xt = kind_of(d, x)
+    if shut(d, x) || shut(d, p) && d.blks[x].vlen > 0 { return }
     if pt == T_ROW || xt == T_ROW {
         if pt == T_ROW && d.blks[x].vlen == 0 && xt != T_ROW { one_blk(mut d, x) } else if xt == T_ROW && d.blks[p].vlen == 0 && p != 0 { one_blk(mut d, p) } else {
             caret(mut d, p, d.blks[p].vlen)
@@ -329,9 +342,21 @@ pub fn mark(mut d: Doc, key: u32, val: u32) {
         return
     }
     tx(mut d, 0)
-    let a = slot_from(d, s.b1, s.o1)
-    let z = slot_at(d, s.b2, s.o2)
-    put_mark(mut d, a, z, key, val)
+    if d.locks && !d.open {
+        // Around the locked blocks, one block at a time.
+        let c = cur_at(d, s.b1)
+        loop {
+            let b = c.blk(d)
+            let a = if b == s.b1 { s.o1 } else { 0 }
+            let z = if b == s.b2 { s.o2 } else { d.blks[b].vlen }
+            if !shut(d, b) && z > a { put_mark(mut d, slot_at(d, b, a + 1), slot_at(d, b, z), key, val) }
+            if b == s.b2 || !step(mut c, d) { break }
+        }
+    } else {
+        let a = slot_from(d, s.b1, s.o1)
+        let z = slot_at(d, s.b2, s.o2)
+        put_mark(mut d, a, z, key, val)
+    }
     done(mut d)
 }
 
@@ -340,11 +365,10 @@ pub fn plain(mut d: Doc) {
     let s = ordered(d)
     if s.empty { return }
     tx(mut d, 0)
-    for k in 0u32..12u32 {
-        let a = slot_from(d, s.b1, s.o1)
-        let z = slot_at(d, s.b2, s.o2)
-        put_mark(mut d, a, z, k, 0)
-    }
+    let held = d.hold
+    d.hold = 2
+    for k in 0u32..12u32 { mark(mut d, k, 0) }
+    d.hold = held
     done(mut d)
 }
 
@@ -356,7 +380,7 @@ pub fn set(mut d: Doc, key: u32, val: u32, rel: u32) {
         let c = cur_at(d, s.b1)
         loop {
             let b = c.blk(d)
-            if d.blks[b].a[key] != val && (key != A_TYPE || kind_of(d, b) != T_ROW || s.b1 == s.b2) {
+            if d.blks[b].a[ix(key)] != val && (key != A_TYPE || kind_of(d, b) != T_ROW || s.b1 == s.b2) {
                 let m = d.blks[b].m.slot
                 vr_add(mut d, m, 1)
             }
@@ -370,7 +394,7 @@ pub fn set(mut d: Doc, key: u32, val: u32, rel: u32) {
             if rel == 1 && from == 8 || rel == 2 && from == 0 { continue }
             loop {
                 let b = c.blk(d)
-                if d.blks[b].a[key] == from {
+                if d.blks[b].a[ix(key)] == from {
                     let m = d.blks[b].m.slot
                     vr_add(mut d, m, 1)
                 }

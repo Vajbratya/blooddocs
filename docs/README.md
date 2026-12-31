@@ -1,6 +1,6 @@
 # Documentation
 
-Rubric is a rich text editor for documents that people and AI models write together. The engine is a CRDT written in Blood and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
+Rubric is a rich text editor for documents that people and AI models write together. The engine is a CRDT written in [Blood](https://blood-lang.org) and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
 
 ## Installation
 
@@ -75,9 +75,9 @@ import 'rubric-editor/element'                  // <rubric-editor># Hello</rubri
 A document is a list of blocks. A block has a type, attributes and text. Blocks and characters have permanent identities, which undo, versions, comments, attribution and merging rely on.
 
 - **Blocks**: paragraph, heading1 to heading3, bullet, number, todo, quote, callout, code, toggle, table row, image, rule, and embed for your own
-- **Marks**: bold, italic, underline, strike, code, link, highlight, superscript and subscript, colour, size
+- **Marks**: bold, italic, underline, strike, code, link, highlight, superscript and subscript, color, size, font
 - **Attributes**: type, indent, flag (a ticked to-do, a closed toggle), data (a code block's language, an image's address), alignment
-- **Objects in a line**: formulas, mentions, and your own
+- **Objects in a line**: formulas, mentions, footnotes, variables, and your own
 
 Change a document inside `run`, which renders once at the end:
 
@@ -117,6 +117,15 @@ import { toDocx, fromDocx } from 'rubric-editor/docx'
 
 editor.setContent(await fromDocx(new Uint8Array(await file.arrayBuffer())))
 const bytes = await toDocx(editor.getJSON())
+```
+
+OpenDocument and EPUB use the same JSON, in the browser and in Node:
+
+```js
+import { toOdt, toEpub } from 'rubric-editor/convert'
+
+const odt = await toOdt(editor.getJSON(), { page: editor.pages.now, vars: editor.variables.values })
+const epub = await toEpub(editor.getJSON(), { title: 'Field guide', author: 'Ana' })
 ```
 
 Store the operation log to keep the history:
@@ -199,6 +208,69 @@ A comment holds on to its first and last letter, so it stays on its words while 
 
 `columns()` from the same file lets people drag column edges. `math(load)` draws formulas with KaTeX, loaded the first time one is on screen.
 
+## Pages and print
+
+`pages()` adds a page view with real page breaks, headers, footers and footnotes. The setup is stored in the document and shared by everyone.
+
+```js
+import { pages, print } from 'rubric-editor/pages'
+
+editor.use(pages())
+editor.pages.set({
+  on: true,
+  size: 'A4',                          // A3, A4, A5, Letter, Legal
+  wide: false,                         // landscape
+  margins: [25, 25, 25, 25],           // millimetres: top, right, bottom, left
+  header: '{title}',
+  footer: 'Page {page} of {pages}',
+})
+editor.pages.count                     // number of pages
+await print(editor)                    // the print dialog, which also saves as PDF
+```
+
+Print and PDF use the pages on the screen: same breaks, same numbers.
+
+## Blocks and objects
+
+Extensions from `rubric-editor/blocks`. Each one is optional.
+
+```js
+import { notes, variables, lock, charts, diagrams, board, media, ruby, pagebreak } from 'rubric-editor/blocks'
+
+editor.use(notes({ edit: (note) => openForm(note) }))
+editor.notes.add('Source: annual report')            // a footnote at the caret
+
+editor.use(variables())
+editor.variables.add('client')                       // {{client}} in Markdown
+editor.variables.add('status', { type: 'choice', options: ['draft', 'sent'] })
+editor.variables.set('client', 'Acme')               // changes everywhere, for everyone
+lock(editor)                                         // everything else is read-only
+
+editor.use(charts())
+editor.exec('chart', 'bar')                          // from the table at the caret
+editor.use(diagrams(() => import('mermaid')))
+editor.exec('diagram')
+editor.use(board())
+editor.exec('board')                                 // a shared whiteboard
+editor.use(media())
+editor.exec('embed', { kind: 'media', url: 'https://www.youtube.com/watch?v=…' })
+editor.exec('count', 'i')                            // i, ii, iii in the numbered list at the caret
+```
+
+| Extension | Adds |
+| --- | --- |
+| `notes` | Footnotes that number themselves, at the end of the document or of their page |
+| `variables` | Values that stand in many places, with rules: `text`, `number`, `date`, `email`, `choice` or `/pattern/` |
+| `lock` | Locked blocks. The engine rejects local edits to them, models included |
+| `charts` | Bar, line and pie charts from a table or from lines of numbers |
+| `diagrams` | Mermaid diagrams |
+| `board` | A whiteboard with notes, shapes, arrows and free drawing |
+| `media` | YouTube, Vimeo, Twitch, Spotify, and audio and video files |
+| `ruby`, `pagebreak` | Reading aids above words, and forced page breaks |
+
+> [!NOTE]
+> Locks guide honest users. To keep someone from writing, return `'read'` for them in the server's `allow`.
+
 ## Collaboration
 
 Every change is a small binary update. Updates can arrive in any order, over any transport, and all replicas converge:
@@ -230,6 +302,30 @@ const stop = sync(editor, 'wss://docs.example.com/plan', { name: 'Ana', color: '
 > [!NOTE]
 > Writers are trusted. Malformed updates are rejected, but updates are not signed, so author ids can be forged by anyone with write access.
 
+### HTTP API and webhooks
+
+```js
+const server = await serve({
+  dir: './docs',
+  allow,
+  api: true,
+  webhook: { url: 'https://example.com/hooks/rubric', secret: process.env.HOOK_SECRET },
+})
+
+await server.write('plan', '# Plan', { as: 'Importer' })
+const word = await server.read('plan', 'docx')
+```
+
+| Request | Does |
+| --- | --- |
+| `GET /api/documents` | Lists the documents |
+| `GET /api/documents/:name?format=` | `json`, `html`, `md`, `text`, `docx`, `odt` or `epub` |
+| `PUT /api/documents/:name` | Replaces the content, in Markdown or Tiptap JSON. `?suggest` offers the difference as suggestions |
+| `POST /api/documents/:name` | Adds Markdown at the end |
+| `DELETE /api/documents/:name` | Deletes the document |
+
+Every request goes through `allow`. Changes reach everyone who has the document open. The webhook receives `{ event, name, versions, words, at }` after each save, signed with HMAC SHA-256 in `x-rubric-signature`.
+
 With a custom transport, a new replica sends `doc.have()` and gets `doc.missing(have)` back. `receive` returns 0 on success, 1 for malformed data and 2 when earlier updates are missing.
 
 ## Versions, branches and review
@@ -247,6 +343,35 @@ editor.run((doc) => doc.review(true))      // keeps the selected changes. false 
 ```
 
 `goto` costs what the edits touched, not the length of the document. `doc.log()` lists the operations with author and time.
+
+## Suggestions
+
+In suggesting mode, edits are visible to everyone and wait for a review. Insertions, deletions, formatting and block changes are tracked, for people and for models.
+
+```js
+editor.doc.suggest()                   // suggest from here on
+editor.doc.suggest(false)              // back to editing
+
+await edit(model, editor, 'Shorten this', { suggest: true })   // a model that only suggests
+
+editor.doc.list('changes')             // the blocks that have suggestions
+editor.run((doc) => doc.review(true))  // accepts the ones in the selection. false rejects them
+editor.run((doc) => doc.settle(true))  // accepts all of them
+editor.getJSON({ changes: true })      // with `insertion` and `deletion` marks
+```
+
+Suggestions are part of the document: they sync, they are saved, and an accepted or rejected one can be undone. Word files keep them as tracked changes in both directions.
+
+### Comparing documents
+
+`compare` shows the difference with another version as suggestions. It accepts Markdown, HTML, Tiptap JSON or an imported Word file.
+
+```js
+import { compare } from 'rubric-editor/compare'
+
+compare(editor, await fromDocx(bytes), { name: 'contract-v2.docx' })
+compare(editor, markdown, { suggest: false })   // applies it, with as few edits as possible
+```
 
 ## AI
 
@@ -305,7 +430,7 @@ await agent(model, editor, 'Fix every typo')            // the whole document, t
 editor.use(completion({ model, auto: true }))           // grey words after the caret, Tab takes them
 ```
 
-The first three accept `{ signal, author, as }`. `write` and `agent` also accept `caret(pin)`, which reports where the model is writing: `editor.peer('ai', { pin, name: 'AI' })`.
+The first three accept `{ signal, author, as, suggest }`. `write` and `agent` also accept `caret(pin)`, which reports where the model is writing: `editor.peer('ai', { pin, name: 'AI' })`.
 
 `agent` does not send the document to the model. The model reads and edits through tools that run in the engine:
 
@@ -661,6 +786,8 @@ Events: `change`, `select`, `ops`, `save`, `destroy`, `draw`, `focus`, `blur`, `
 | `put(key, value)`, `map(prefix)` | Small values that sync with the text |
 | `since(version)`, `have()`, `missing(have)`, `apply(bytes)`, `fork()` | |
 | `goto`, `restore`, `compare`, `review`, `log` | |
+| `suggest(on)`, `settle(keep)`, `changeAt(id, offset)` | Suggestions |
+| `adopt(author)` | Makes what an earlier session wrote undoable |
 | `pin()`, `findPin(author, time)` | A place that survives other people's edits |
 
 TypeScript definitions are in [`types/`](https://github.com/Vajbratya/rubric/tree/main/types).
@@ -669,9 +796,10 @@ TypeScript definitions are in [`types/`](https://github.com/Vajbratya/rubric/tre
 
 - **Beta.** The engine is built with Blood 0.0.28, a pre-1.0 compiler that its authors do not recommend for production yet. If the engine stops, the editor restarts it and restores the document.
 - **Mobile.** Tested with the event sequences of Gboard, iOS and macOS keyboards, not on physical devices.
-- **Virtualized view.** The browser's own Find and Print only see the blocks near the viewport. Use `editor.search`, and export to print.
+- **Virtualized view.** The browser's own Find and Print only see the blocks near the viewport. Use `editor.search` and `print`.
 - **Moving blocks.** Text that a collaborator types in a block while it is being moved stays at the original position.
 - **Links.** A click places the caret. Ctrl or ⌘ and a click opens the link.
 - **Tables.** Cells hold lines, lists, tasks and small headings. They do not hold nested tables or images.
+- **Page view.** Paragraphs break between lines. Other blocks move to the next page whole.
 - **HTML import** requires a browser. Markdown and JSON work everywhere.
 - **History** grows with every edit.

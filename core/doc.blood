@@ -40,6 +40,11 @@ pub const A_DATA: u32 = 3
 pub const A_ALIGN: u32 = 4
 /// Not a block attribute: an entry in the document's own map.
 pub const A_META: u32 = 5
+/// On the wire a lock is attribute 6, because 5 is the map. In a block it sits in place 5.
+pub const A_LOCK: u32 = 6
+
+@inline
+pub fn ix(k: u32) -> u32 { if k == A_LOCK { 5 } else { k } }
 
 pub const M_CODE: u32 = 4
 pub const M_LINK: u32 = 5
@@ -56,6 +61,8 @@ pub struct Run {
     orr: u32
     /// 1 + the op that last showed or hid it, 0 if none did.
     vis: u32
+    /// While `vis` is a suggestion: the last decision under it, in the same way.
+    ok: u32
     st: u32
     fl: u32
 }
@@ -63,9 +70,9 @@ pub struct Run {
 pub struct Blk {
     m: Run
     runs: Vec<Run>
-    a: [u32; 5]
+    a: [u32; 6]
     /// 1 + the op that set each attribute, 0 while the value it was born with holds.
-    w: [u32; 5]
+    w: [u32; 6]
     init: u32
     idata: u32
     vlen: u32 = 0
@@ -122,11 +129,20 @@ pub struct Rng { slot: u32, len: u32 }
 pub struct Fx { slot: u32, len: u32, prev: u32 }
 @derive(Copy, Default)
 pub struct Span { slot: u32, len: u32, cl: u32, lam: u32 }
-pub struct Client { gid: u32, nops: u32 = 0, last: u32 = 0, spans: Vec<Span> }
+pub struct Client {
+    gid: u32
+    nops: u32 = 0
+    last: u32 = 0
+    /// What this author does waits for someone to accept it.
+    sug: bool = false
+    /// An earlier session of the person who writes here. Its steps can be undone like one's own.
+    mine: bool = false
+    spans: Vec<Span>
+}
 @derive(Copy, Default)
 pub struct StrRef { at: u32, len: u32 }
 @derive(Copy, Default)
-pub struct Grp { id: u32, first: u32, last: u32, sa: u32, sf: u32, ea: u32, ef: u32 }
+pub struct Grp { id: u32, first: u32, last: u32, sa: u32, sf: u32, ea: u32, ef: u32, rev: bool }
 /// An entry of the document's map: a key, the value that won, and the op that set it.
 @derive(Copy, Default)
 pub struct Entry { key: u32, val: u32, op: u32 }
@@ -187,6 +203,14 @@ pub struct Doc {
     /// Set once a toggle exists; until then nothing can be folded.
     toggles: bool = false
     refold: bool = false
+    /// The author who writes here now: 0, or `alt` while you suggest.
+    me: u32 = 0
+    alt: u32 = 0
+    /// Set once somebody suggests; until then nothing can be waiting.
+    sugs: bool = false
+    /// Set once a block is locked. `open` lets this copy change locked blocks all the same.
+    locks: bool = false
+    open: bool = false
 }
 
 pub fn Doc.create(gid: u32) -> Doc {
@@ -235,10 +259,10 @@ pub fn Doc.create(gid: u32) -> Doc {
     d.spans.push(s)
     d.clients[1].spans.push(s)
     d.blks.push(Blk {
-        m: Run { slot: 0, len: 1, lam: 0, cl: 1, ol: NONE, orr: NONE, vis: 0, st: 0, fl: 0 }
+        m: Run { slot: 0, len: 1, lam: 0, cl: 1, ol: NONE, orr: NONE, vis: 0, ok: 0, st: 0, fl: 0 }
         runs: []
-        a: [0, 0, 0, 0, 0]
-        w: [0, 0, 0, 0, 0]
+        a: [0, 0, 0, 0, 0, 0]
+        w: [0, 0, 0, 0, 0, 0]
         init: 0
         idata: 0
     })
@@ -256,7 +280,7 @@ pub fn Run.shown(r: Run) -> bool { r.fl & HID == 0 }
 
 @inline
 fn joins(a: Run, b: Run) -> bool {
-    a.slot + a.len == b.slot && b.ol == b.slot - 1 && a.cl == b.cl && a.lam + a.len == b.lam && a.orr == b.orr && a.vis == b.vis
+    a.slot + a.len == b.slot && b.ol == b.slot - 1 && a.cl == b.cl && a.lam + a.len == b.lam && a.orr == b.orr && a.vis == b.vis && a.ok == b.ok
         && a.st == b.st && a.fl == b.fl
 }
 
@@ -627,8 +651,8 @@ fn place(mut d: Doc, b: u32, i: u64, x: Run) {
             d.blks.push(Blk {
                 m: Run { slot: q, len: 1, lam: r.lam + q - r.slot, ol: if q == r.slot { r.ol } else { q - 1 }, ..r }
                 runs: []
-                a: [init & 0xff, init >> 8 & 0xff, init >> 16 & 0xff, idata, init >> 24]
-                w: [0, 0, 0, 0, 0]
+                a: [init & 0xff, init >> 8 & 0xff, init >> 16 & 0xff, idata, init >> 24, 0]
+                w: [0, 0, 0, 0, 0, 0]
                 init
                 idata
             })

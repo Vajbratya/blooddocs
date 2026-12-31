@@ -8,6 +8,7 @@
   --wash: light-dark(#f4f2f4, #221d1f);
   --red: light-dark(#d5180f, #ff5b4d);
   --blue: light-dark(#1d49c9, #86a5ff);
+  --new: light-dark(#0b7a53, #55c99a);
   --gold: light-dark(#ffd94f, #8a6a00);
   --onred: light-dark(#ffffff, #1b0503);
   --title: 'Grenze Gotisch', 'UnifrakturCook', fantasy;
@@ -487,11 +488,11 @@ figure.rb {
   line-height: 0;
 }
 .rb ins {
-  color: var(--blue);
+  color: var(--new);
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-  background: color-mix(in srgb, var(--blue) 11%, transparent);
+  background: color-mix(in srgb, var(--new) 11%, transparent);
 }
 .rb del {
   color: var(--red);
@@ -506,7 +507,25 @@ figure.rb {
   top: 8px;
   bottom: 8px;
   width: 3px;
-  background: var(--blue);
+  background: var(--new);
+}
+.rb-restyled {
+  text-decoration: underline dotted var(--new) 2px;
+  text-underline-offset: 4px;
+}
+.rb-recast::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 8px;
+  bottom: 8px;
+  border-left: 3px dotted var(--new);
+}
+.rb-locked {
+  background: repeating-linear-gradient(-45deg, var(--wash) 0 6px, transparent 6px 12px);
+  box-shadow:
+    -8px 0 0 var(--bg),
+    -10px 0 0 var(--line);
 }
 .rb-by {
   color: var(--by);
@@ -617,4 +636,303 @@ figure.rb {
   color: var(--dim);
   font-size: 14px;
   text-decoration: underline;
+}
+
+/* pages */
+.rubric.rb-paged {
+  background: color-mix(in srgb, var(--ink) 9%, var(--bg));
+}
+.rb-paged > .rb-page {
+  position: relative;
+}
+.rb-sheets {
+  position: relative;
+}
+.rb-sheet {
+  position: absolute;
+  background: var(--bg);
+  box-shadow: 0 1px 6px #0002;
+}
+.rb-head,
+.rb-foot {
+  position: absolute;
+  text-align: center;
+  font: 400 12px/1.4 var(--text);
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.rb-notes {
+  position: absolute;
+  margin: 0;
+  padding: 8px 0 0;
+  list-style: none;
+  font: 400 13px/19px var(--text);
+}
+.rb-notes::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 160px;
+  border-top: 1px solid var(--line);
+}
+.rb-notes li {
+  padding: 0 0 0 22px;
+  margin-bottom: 4px;
+  position: relative;
+}
+.rb-notes li b {
+  position: absolute;
+  left: 0;
+  color: var(--red);
+}
+.rb-cut::before {
+  content: '';
+  float: left;
+  width: 100%;
+  height: var(--cut-h);
+  shape-outside: var(--cut);
+  pointer-events: none;
+}
+.rb-press .rb-sheet {
+  position: relative;
+  overflow: hidden;
+  box-shadow: none;
+  break-after: page;
+  break-inside: avoid;
+}
+.rb-press .rb-sheet:last-child {
+  break-after: auto;
+}
+.rubric.rb-press {
+  overflow: visible;
+  background: none;
+}
+.rb-press .rb-area {
+  position: absolute;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+
+/* footnotes, variables and other objects in a line */
+.rb-atom-note {
+  vertical-align: super;
+  font-size: 0.72em;
+  line-height: 0;
+  font-weight: 700;
+  color: var(--red);
+  cursor: pointer;
+  padding: 0 1px;
+}
+.rb-notes-end {
+  position: static;
+  max-width: 748px;
+  margin: -34vh auto 24vh;
+  padding: 14px 54px 0;
+}
+.rb-notes-end::before {
+  position: static;
+  display: block;
+  margin-bottom: 10px;
+}
+.rb-notes li {
+  cursor: pointer;
+}
+.rb-atom-var {
+  background: color-mix(in srgb, var(--gold) 34%, transparent);
+  border-radius: 4px;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+.rb-atom-var.rb-blank {
+  background: none;
+  outline: 1.5px dashed var(--dim);
+  outline-offset: -1px;
+  color: var(--dim);
+}
+.rb-press .rb-atom-var {
+  background: none;
+  padding: 0;
+}
+.rb-atom-ruby {
+  user-select: text;
+}
+
+/* charts, diagrams, media, boards */
+.rb-two {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  background: var(--bg);
+}
+.rb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+}
+.rb-tools button {
+  font: 600 14px/1 var(--text);
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.rb-tools button:hover {
+  background: var(--wash);
+}
+.rb-tools button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.rb-two > textarea {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--wash);
+  color: inherit;
+  font:
+    400 14px/1.5 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+.rb-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  font: 500 12px var(--text);
+  overflow: visible;
+}
+.rb-chart text {
+  fill: var(--dim);
+}
+.rb-grid {
+  stroke: var(--line);
+}
+.rb-zero {
+  stroke: var(--dim);
+}
+.rb-drawn > svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+.rb-drawn pre {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.rb-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 9px;
+  background: #000;
+}
+.rb-player.rb-low {
+  aspect-ratio: auto;
+  height: 80px;
+  background: none;
+}
+.rb-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 14px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.rb-card b {
+  display: block;
+  color: var(--ink);
+}
+.rb-break {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--dim);
+  font: 600 13px/1 var(--text);
+  padding: 8px 0;
+}
+.rb-break::before,
+.rb-break::after {
+  content: '';
+  flex: 1;
+  border-top: 1.5px dashed var(--line);
+}
+.rb-press .rb-break,
+.rb-press .rb-tools {
+  visibility: hidden;
+}
+.rb-white {
+  padding: 0 0 10px;
+}
+.rb-white .rb-tools {
+  padding: 0 10px;
+}
+.rb-board {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: radial-gradient(var(--line) 1.2px, transparent 1.3px) 0 0 / 22px 22px;
+  border-radius: 9px 9px 0 0;
+  touch-action: none;
+  outline: none;
+  cursor: crosshair;
+}
+.rb-board[data-tool='move'] {
+  cursor: default;
+}
+.rb-board[data-tool='move'] [data-i] {
+  cursor: move;
+}
+.rb-board foreignObject {
+  overflow: visible;
+}
+.rb-label {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 6px;
+  font: 600 17px/1.25 var(--text);
+  white-space: pre-wrap;
+  outline: none;
+  user-select: none;
+}
+textarea.rb-label {
+  display: block;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  resize: none;
+  color: inherit;
+  user-select: text;
+}
+.rb-stick {
+  color: #2a2110;
+}
+.rb-picked > :first-child {
+  stroke: var(--red);
+  stroke-width: 2.6;
+}
+.rb-grip {
+  fill: var(--red);
+  cursor: nwse-resize;
+}
+::highlight(rb-space) {
+  text-decoration: underline dotted var(--red) 2px;
+}
+.rb-marks > .rb:not(.rb-embed, .rb-image, .rb-rule, .rb-row)::after {
+  content: '¶';
+  color: var(--red);
+  opacity: 0.6;
+  margin-left: 3px;
 }

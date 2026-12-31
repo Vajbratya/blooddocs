@@ -4,7 +4,7 @@ export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
 export const guide = `# Rubric
 
-Rubric is a rich text editor for people and AI. Several people and several models can write in the same document at the same time, and every change can be reviewed, reverted or replayed. This page is a live document. Click anywhere and write.
+Rubric is a rich text editor for people and AI, written in [Blood](https://blood-lang.org). The engine compiles to 252 KB of WebAssembly and formats all of War and Peace in 7 ms. Several people and several models can write in the same document at the same time. Click anywhere and write.
 
 [GitHub](https://github.com/Vajbratya/rubric) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
@@ -36,7 +36,7 @@ The same document and the same operations in Rubric and Tiptap 3.35.4:
 
 ## Architecture
 
-Every edit is an entry in an append-only log. Characters keep their identity after they are deleted, and all features read from the same log.
+The engine is written in Blood and compiled to WebAssembly. Every edit is an entry in an append-only log. Characters keep their identity after they are deleted, and all features read from the same log.
 
 | Feature | Description |
 | --- | --- |

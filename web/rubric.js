@@ -23,7 +23,19 @@ export const TYPES = [
   'embed',
   'toggle',
 ];
-export const MARKS = ['bold', 'italic', 'underline', 'strike', 'code', 'link', 'highlight', 'script', 'color', 'size'];
+export const MARKS = [
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'code',
+  'link',
+  'highlight',
+  'script',
+  'color',
+  'size',
+  'font',
+];
 const T = Object.fromEntries(TYPES.map((n, i) => [n, i]));
 const M = Object.fromEntries(MARKS.map((n, i) => [n, i]));
 const NONE = 0xffffffff;
@@ -31,6 +43,8 @@ const NONE = 0xffffffff;
 const LINE = { bullet: '\x01', number: '\x02', todo: '\x03', done: '\x04', quote: '\x05', heading3: '\x06' };
 const LINES = ['', 'bullet', 'number', 'todo', 'done', 'quote', 'heading3'];
 /** An object inside a line, such as a mention or a formula. */
+/** The value of highlight, script, colour, size or font: five bits each. */
+const lookAt = (look, k) => (look >>> ((k - 6) * 5)) & 31;
 const OBJ = '\ufffc';
 const solid = (t) => t === 9 || t === 11 || t === 13;
 const RS = '\x1e';
@@ -157,6 +171,7 @@ export class Doc {
       chars: o[13],
       words: o[14],
       type: o[15],
+      suggested: !!o[16],
       empty: o[0] === o[2] && o[1] === o[3],
     };
   }
@@ -225,6 +240,15 @@ export class Doc {
     }
   }
   markdown(s) {
+    // [^1] with its text somewhere below is a footnote.
+    if (/^\[\^[^\]\s]+\]:/m.test(s)) {
+      const notes = new Map();
+      s = s.replace(
+        /^\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n(?: {2,}|\t)\S.*)*)\n?/gm,
+        (_, k, t) => (notes.set(k, t.replace(/\s*\n\s*/g, ' ')), ''),
+      );
+      s = s.replace(/\[\^([^\]\s]+)\]/g, (m, k) => (notes.has(k) ? `^[${notes.get(k).replace(/[[\]]/g, '')}]` : m));
+    }
     this.withText(s.replace(/[\x1e\x1f]/g, ' '), (p, n) => this.e.r_md(this.h, p, n));
   }
   drop(frag) {
@@ -270,6 +294,7 @@ export class Doc {
       live: !!o[5],
       align: o[6],
       folded: !!o[7],
+      locked: !!o[8],
     };
   }
   describe(id, authors = false) {
@@ -289,7 +314,8 @@ export class Doc {
           ver: o[4],
           fresh: o[5],
           align: o[6],
-          spans: o.slice(7, k),
+          locked: !!o[7],
+          spans: o.slice(8, k),
           text,
         };
       }
@@ -321,20 +347,9 @@ export class Doc {
       const b = d.spans[i + 1];
       const look = d.spans[i + 5];
       const marks = {};
-      for (let k = 0; k < 10; k++)
+      for (let k = 0; k < 11; k++)
         if ((b >> k) & 1)
-          marks[MARKS[k]] =
-            k === M.link
-              ? this.string(d.spans[i + 2])
-              : k === M.highlight
-                ? look & 255
-                : k === M.script
-                  ? (look >>> 8) & 255
-                  : k === M.color
-                    ? (look >>> 16) & 255
-                    : k === M.size
-                      ? look >>> 24
-                      : 1;
+          marks[MARKS[k]] = k === M.link ? this.string(d.spans[i + 2]) : k >= M.highlight ? lookAt(look, k) : 1;
       out.push({ s, marks });
     }
     return out;
@@ -385,6 +400,15 @@ export class Doc {
     return this.withText(by, (p, n) => this.e.r_replace(this.h, find.length, p, n));
   }
 
+  /** Adds a fragment of whole blocks after block `id`. */
+  add(id, frag) {
+    this.select(id, this.info(id).length);
+    this.withText(frag.text, (p, n) =>
+      this.withU32(frag.attrs, (a, an) =>
+        this.withU32(frag.marks, (m, mn) => this.e.r_insert(this.h, p, n, a, an, m, mn, 0)),
+      ),
+    );
+  }
   /** Adds an empty paragraph after block `id` and puts the caret in it. Returns its id. */
   after(id) {
     this.select(id, this.info(id).length);
@@ -461,6 +485,61 @@ export class Doc {
   restore(v) {
     this.e.r_restore(this.h, v);
   }
+  /** Suggests from here on: what you do is shown to everyone and waits for `review`. `suggest(false)`
+   *  goes back to writing. The suggesting author is `this.side`. */
+  suggest(on = true) {
+    if (!on) this.e.r_suggest(this.h, 0);
+    else {
+      this.side ??= 1 + Math.floor(Math.random() * 0xfffffff0);
+      if (this.e.r_suggest(this.h, this.side)) this.put('s:' + this.side, this.author);
+    }
+    this.suggesting = on;
+  }
+  /** Who author number `i` of `describe` is: the name that `u:` in the map gives, without `ai:`. */
+  signer(i) {
+    const gid = this.have()[i * 2];
+    const m = this.map('');
+    return String(m.get('u:' + gid) ?? m.get('u:' + m.get('s:' + gid)) ?? '').replace(/^(ai|as):/, '');
+  }
+  /** The suggestion or change at a place: its range, its author's number, and what it does. */
+  changeAt(id, off) {
+    const d = this.describe(id, true);
+    const l = [];
+    let at = 0;
+    let p = 0;
+    for (let i = 0; i < d.spans.length; i += 6) {
+      const [n, , , who, state] = d.spans.subarray(i, i + 5);
+      l.push({ from: p, to: state === 2 ? p : p + n, who, state, text: d.text.slice(at, (at += n)) });
+      if (state !== 2) p += n;
+    }
+    let a = l.findIndex((x) => x.state && x.from <= off && off <= x.to);
+    if (a < 0) return null;
+    let z = a;
+    while (l[a - 1]?.state && l[a - 1].who === l[a].who) a--;
+    while (l[z + 1]?.state && l[z + 1].who === l[z].who) z++;
+    const some = l.slice(a, z + 1);
+    const say = (k) =>
+      some
+        .filter((x) => x.state === k)
+        .map((x) => x.text)
+        .join('');
+    return { id, from: l[a].from, to: l[z].to, who: l[a].who, added: say(1), removed: say(2), restyled: say(3) };
+  }
+  /** Accepts or refuses every suggestion. */
+  settle(keep) {
+    const s = this.state();
+    this.selectAll();
+    this.review(keep);
+    this.select(s.anchor, s.anchorOffset, s.focus, s.focusOffset);
+  }
+  /** Makes what an earlier author of yours did undoable here. */
+  adopt(author) {
+    this.e.r_adopt(this.h, author);
+  }
+  /** Lets this copy change locked blocks. */
+  unlocked(on = true) {
+    this.e.r_open(this.h, on ? 1 : 0);
+  }
   compare(v) {
     this.e.r_base(this.h, v ?? NONE);
   }
@@ -495,7 +574,7 @@ export class Doc {
 
 // ── fragments: HTML and Tiptap JSON in and out ──────────────────────────────────────────────
 
-class Frag {
+export class Frag {
   constructor(doc) {
     this.doc = doc;
     this.parts = [];
@@ -571,6 +650,8 @@ function fromHTML(doc, html) {
     if (t === 'SUB') m.script = 2;
     if (el.dataset.ink) m.color = +el.dataset.ink;
     if (el.dataset.size) m.size = +el.dataset.size;
+    if (el.dataset.font) m.font = +el.dataset.font;
+    else if (t !== 'CODE' && s.fontFamily && el.tagName === 'SPAN') m.font = nearFont(s.fontFamily);
     if (t === 'A' && el.getAttribute('href')) m.link = kept(el.getAttribute('href'));
     return m;
   };
@@ -590,7 +671,7 @@ function fromHTML(doc, html) {
     }
     if (c.nodeType !== 1) return;
     const t = c.tagName;
-    if (/^(STYLE|SCRIPT|META|LINK|TITLE|HEAD|TEMPLATE|NOSCRIPT|BUTTON|SVG)$/i.test(t)) return;
+    if (/^(STYLE|SCRIPT|META|LINK|TITLE|HEAD|TEMPLATE|NOSCRIPT|BUTTON|SVG|XML|O:P)$/i.test(t)) return;
     if (t === 'BR') {
       if (open) f.put('\n', m);
       space = true;
@@ -625,6 +706,32 @@ function fromHTML(doc, html) {
       return;
     }
     if (!blocky.test(t)) return inline(c, styled(c, m), ctx);
+    const css = c.getAttribute('style') ?? '';
+    const word = t === 'P' && /mso-list:\s*l\d+\s+level(\d)/.exec(css);
+    if (word) {
+      // Word copies a list as paragraphs, each with its bullet or number written out.
+      const mark = [...c.querySelectorAll('span')].find((x) =>
+        /mso-list:\s*ignore/i.test(x.getAttribute('style') ?? ''),
+      );
+      const [, sign] = /^\s*(\w+)[.)]/.exec(mark?.textContent ?? '') ?? [];
+      const how =
+        !sign || /^\d+$/.test(sign)
+          ? ''
+          : /^[ivx]+$/.test(sign)
+            ? 'i'
+            : /^[IVX]+$/.test(sign)
+              ? 'I'
+              : /[a-z]/.test(sign)
+                ? 'a'
+                : 'A';
+      mark?.remove();
+      open = false;
+      start(sign ? 'number' : 'bullet', +word[1] - 1, 0, how);
+      inline(c, styled(c, m), ctx);
+      open = false;
+      space = true;
+      return;
+    }
     open = false;
     const al = Math.max(0, ALIGN.indexOf(c.style.textAlign));
     if (/^H[1-6]$/.test(t)) {
@@ -635,6 +742,7 @@ function fromHTML(doc, html) {
         ...ctx,
         depth: (ctx.depth ?? -1) + 1,
         list: t === 'OL' ? 'number' : c.dataset.type === 'taskList' ? 'todo' : 'bullet',
+        count: t === 'OL' ? countOf(c.getAttribute('type')) : '',
       });
     } else if (t === 'LI') {
       const box = c.querySelector(
@@ -645,6 +753,7 @@ function fromHTML(doc, html) {
         todo ? 'todo' : (ctx.list ?? 'bullet'),
         ctx.depth ?? 0,
         todo && (box?.checked || c.dataset.checked === 'true') ? 1 : 0,
+        todo ? '' : ctx.count,
       );
       for (const k of c.childNodes) {
         // The first paragraph of an item is the item itself.
@@ -780,6 +889,9 @@ const formatRow = (r) =>
     .filter(Boolean)
     .join(';');
 
+/** The style of a numbered list, when it is not plain 1, 2, 3. */
+const countOf = (t) => (t && t !== '1' && Object.hasOwn(COUNTS, t) ? t : '');
+
 /** Reads the JSON that Tiptap and ProseMirror save. */
 function fromJSON(doc, json) {
   const f = new Frag(doc);
@@ -797,6 +909,7 @@ function fromJSON(doc, json) {
       else if (n.type === 'mention')
         f.atom('mention', (n.attrs?.label ?? n.attrs?.id ?? '') + '|' + (n.attrs?.id ?? ''));
       else if (n.type === 'inlineMath') f.atom('math', n.attrs?.latex ?? '');
+      else if (n.type === 'atom') f.atom(String(n.attrs?.kind ?? '').replace(/\|/g, ''), String(n.attrs?.value ?? ''));
       else if (n.type === 'emoji') f.put(n.attrs?.emoji ?? `:${n.attrs?.name ?? ''}:`);
       else if (n.type === 'text') {
         const m = {};
@@ -807,6 +920,7 @@ function fromJSON(doc, json) {
           else if (k.type === 'textStyle') {
             m.color = nearInk(k.attrs?.color);
             m.size = nearSize(k.attrs?.fontSize);
+            m.font = nearFont(k.attrs?.fontFamily);
           } else if (names[k.type]) m[names[k.type]] = 1;
         }
         f.put(clean(n.text), m);
@@ -826,6 +940,8 @@ function fromJSON(doc, json) {
       case 'codeBlock':
         f.block('code', ctx.deep ?? 0, 0, n.attrs?.language ?? '');
         return text(kids);
+      case 'embed':
+        return f.block('embed', ctx.deep ?? 0, 0, JSON.stringify(n.attrs ?? {}));
       case 'blockMath':
         return f.block('embed', ctx.deep ?? 0, 0, JSON.stringify({ kind: 'math', tex: n.attrs?.latex ?? '' }));
       case 'details': {
@@ -851,13 +967,14 @@ function fromJSON(doc, json) {
             ...ctx,
             depth: (ctx.depth ?? -1) + 1,
             list: { bulletList: 'bullet', orderedList: 'number', taskList: 'todo' }[n.type],
+            count: n.type === 'orderedList' ? countOf(n.attrs?.type) : '',
           }),
         );
       case 'listItem':
       case 'taskItem':
         return kids.forEach((k, i) => {
           if (i === 0 && k.type === 'paragraph') {
-            f.block(ctx.list ?? 'bullet', (ctx.deep ?? 0) + (ctx.depth ?? 0), n.attrs?.checked ? 1 : 0);
+            f.block(ctx.list ?? 'bullet', (ctx.deep ?? 0) + (ctx.depth ?? 0), n.attrs?.checked ? 1 : 0, ctx.count);
             text(k.content);
           } else walk(k, ctx);
         });
@@ -931,6 +1048,82 @@ function fromJSON(doc, json) {
 
 export const INKS = ['', '#c8170d', '#1d49c9', '#0b7a53', '#8a35b5', '#a35a00', '#6d6563'];
 export const SIZES = ['', '0.85em', '1.3em', '1.7em'];
+/** Fonts for a stretch of text, as [name, CSS]. */
+export const FONTS = [
+  ['Default', ''],
+  ['Sans', 'ui-sans-serif, system-ui, sans-serif'],
+  ['Georgia', 'Georgia, serif'],
+  ['Times', "'Times New Roman', Times, serif"],
+  ['Arial', 'Arial, Helvetica, sans-serif'],
+  ['Verdana', 'Verdana, sans-serif'],
+  ['Courier', "'Courier New', Courier, monospace"],
+  ['Comic', "'Comic Sans MS', cursive"],
+];
+const nearFont = (css) => {
+  const first = (x) => x.split(',')[0].replace(/['"]/g, '').trim().toLowerCase();
+  const f = first(css ?? '');
+  if (!f) return 0;
+  const i = FONTS.findIndex(([n, c], k) => k && (n.toLowerCase() === f || first(c) === f));
+  return i > 0
+    ? i
+    : /mono|courier|consolas|menlo/.test(f)
+      ? 6
+      : /georgia|garamond|cambria|book/.test(f)
+        ? 2
+        : /times/.test(f)
+          ? 3
+          : 0;
+};
+/** How a numbered list counts. */
+export const COUNTS = {
+  1: (n) => String(n),
+  '01': (n) => String(n).padStart(2, '0'),
+  a: (n) => letters(n),
+  A: (n) => letters(n).toUpperCase(),
+  i: (n) => roman(n),
+  I: (n) => roman(n).toUpperCase(),
+  word: (n) => WORDS[n] ?? String(n),
+  symbol: (n) => '*†‡§'[(n - 1) % 4].repeat(Math.ceil(n / 4)),
+};
+const WORDS =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
+    ' ',
+  );
+const letters = (n) => (n > 26 ? letters(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(97 + ((n - 1) % 26));
+const roman = (n) => {
+  if (n > 3999) return String(n);
+  let s = '';
+  const all = [
+    1000,
+    'm',
+    900,
+    'cm',
+    500,
+    'd',
+    400,
+    'cd',
+    100,
+    'c',
+    90,
+    'xc',
+    50,
+    'l',
+    40,
+    'xl',
+    10,
+    'x',
+    9,
+    'ix',
+    5,
+    'v',
+    4,
+    'iv',
+    1,
+    'i',
+  ];
+  for (let i = 0; i < all.length; i += 2) for (; n >= all[i]; n -= all[i]) s += all[i + 1];
+  return s;
+};
 const nearInk = (c) => {
   const x =
     /^#?([0-9a-f]{6})$/i.exec(c ?? '')?.[1] ??
@@ -981,7 +1174,8 @@ const object = (s) => {
 };
 
 /** Writes the JSON that Tiptap and ProseMirror read. */
-function toJSON(doc) {
+/** `changes` keeps deleted words that wait for a review, and marks them and the new ones. */
+function toJSON(doc, { changes = false } = {}) {
   const root = [];
   let out = root;
   const lists = [];
@@ -994,7 +1188,8 @@ function toJSON(doc) {
     let at = 0;
     for (let i = 0; i < d.spans.length; i += 6) {
       const s = d.text.slice(at, (at += d.spans[i]));
-      if (d.spans[i + 4] === 2) continue;
+      const state = d.spans[i + 4];
+      if (state === 2 && !changes) continue;
       const b = d.spans[i + 1];
       const look = d.spans[i + 5];
       const link = b & 32 ? doc.string(d.spans[i + 2]) : '';
@@ -1005,18 +1200,23 @@ function toJSON(doc) {
             r.push(
               kind === 'math'
                 ? { type: 'inlineMath', attrs: { latex: v } }
-                : { type: 'mention', attrs: { id: v.split('|')[1] || v, label: v.split('|')[0] } },
+                : kind !== 'mention'
+                  ? { type: 'atom', attrs: { kind, value: v ?? '' } }
+                  : { type: 'mention', attrs: { id: v.split('|')[1] || v, label: v.split('|')[0] } },
             );
         continue;
       }
       const marks = [];
+      if (changes && (state === 1 || state === 2))
+        marks.push({ type: state === 1 ? 'insertion' : 'deletion', attrs: { author: doc.signer(d.spans[i + 3]) } });
       if (link && !unsafe(link)) marks.push({ type: 'link', attrs: { href: link } });
-      if (b & 768)
+      if (b & 1792)
         marks.push({
           type: 'textStyle',
           attrs: {
-            ...(b & 256 ? { color: INKS[(look >>> 16) & 255] } : {}),
-            ...(b & 512 ? { fontSize: SIZES[look >>> 24] } : {}),
+            ...(b & 256 ? { color: INKS[lookAt(look, 8)] } : {}),
+            ...(b & 512 ? { fontSize: SIZES[lookAt(look, 9)] } : {}),
+            ...(b & 1024 ? { fontFamily: FONTS[lookAt(look, 10)]?.[1] } : {}),
           },
         });
       if (b & 1) marks.push({ type: 'bold' });
@@ -1025,7 +1225,7 @@ function toJSON(doc) {
       if (b & 8) marks.push({ type: 'strike' });
       if (b & 16) marks.push({ type: 'code' });
       if (b & 64) marks.push({ type: 'highlight' });
-      if (b & 128) marks.push({ type: ((look >>> 8) & 255) === 1 ? 'superscript' : 'subscript' });
+      if (b & 128) marks.push({ type: lookAt(look, 7) === 1 ? 'superscript' : 'subscript' });
       (d.type === T.code || d.type === T.row ? [s] : s.split(/(\n)/)).forEach((p) => {
         if (p === '\n' && d.type !== T.row && d.type !== T.code) r.push({ type: 'hardBreak' });
         else if (p) r.push(marks.length ? { type: 'text', marks, text: p } : { type: 'text', text: p });
@@ -1073,7 +1273,7 @@ function toJSON(doc) {
     return res;
   };
   for (let id = 0; id !== null; id = doc.next(id)) {
-    const d = doc.describe(id);
+    const d = doc.describe(id, changes);
     const c = spans(d);
     while (toggles.length && d.indent <= toggles[toggles.length - 1].indent) {
       out = toggles.pop().out;
@@ -1089,6 +1289,7 @@ function toJSON(doc) {
       if (lists.length === indent + 1 && lists[indent].type !== listName[d.type]) lists.pop();
       while (lists.length < indent + 1) {
         const l = { type: listName[d.type], content: [] };
+        if (d.type === T.number && d.data) l.attrs = { type: doc.string(d.data) };
         const p = lists[lists.length - 1];
         if (p) {
           if (!p.content.length)
@@ -1275,8 +1476,8 @@ export class Desk {
   getText() {
     return this.doc.export('text');
   }
-  getJSON() {
-    return toJSON(this.doc);
+  getJSON(o) {
+    return toJSON(this.doc, o);
   }
   destroy() {
     this.gone = true;
@@ -1425,8 +1626,8 @@ export class Editor {
   getText() {
     return this.doc.export('text');
   }
-  getJSON() {
-    return toJSON(this.doc);
+  getJSON(o) {
+    return toJSON(this.doc, o);
   }
 
   // ── running commands
@@ -1658,7 +1859,8 @@ export class Editor {
       }
     const dy = hold ? hold.y - st : 0;
 
-    const w = doc.window(st - top - OVER, st - top + vh + OVER);
+    const over = this.over ?? OVER;
+    const w = doc.window(st - top - over, st - top + vh + over);
     const list = [];
     for (let i = 0, k = 2; i < w[1]; i++, k += 5)
       list.push({ id: w[k], row: w[k + 4], ver: w[k + 1], shape: w[k + 2], num: w[k + 3] });
@@ -1820,7 +2022,7 @@ export class Editor {
     for (const e of es) {
       const v = e.target.view;
       if (!v || !this.views.has(v.id) || !e.target.isConnected) continue;
-      const h = e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight;
+      const h = (e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight) + (v.lead ?? 0);
       if (Math.abs(h - v.h) > 0.1 || !v.measured) {
         v.measured = true;
         this.doc.measured(v.id, h);
@@ -1856,7 +2058,8 @@ export class Editor {
       v.data === d.data &&
       v.align === d.align &&
       v.who === this.showAuthors &&
-      v.fresh === d.fresh;
+      v.fresh === d.fresh &&
+      v.locked === d.locked;
     v.ver = x.ver;
     if (v.frozen) return; // an input method is typing here; the page already shows the text
     if (same && d.type !== T.row && this.patch(v, d)) return;
@@ -1889,17 +2092,22 @@ export class Editor {
       who: this.showAuthors,
       type,
       fresh: d.fresh,
+      locked: d.locked,
     });
     el.className =
       `rb rb-${TYPES[type] ?? 'embed'}` +
       (pt !== type ? ' rb-first' : '') +
       (nt !== type ? ' rb-last' : '') +
       (d.flag & 1 ? ' rb-on' : '') +
-      (d.fresh ? ' rb-new' : '');
+      (d.fresh & 1 ? ' rb-new' : '') +
+      (d.fresh & 2 ? ' rb-recast' : '') +
+      (d.locked ? ' rb-locked' : '');
+    if (d.locked) el.setAttribute('aria-readonly', 'true');
+    else el.removeAttribute('aria-readonly');
     el.style.textAlign = ALIGN[d.align] ?? '';
     if (d.indent) el.style.setProperty('--in', d.indent);
     else el.style.removeProperty('--in');
-    if (type === T.number) el.dataset.n = v.num;
+    if (type === T.number) el.dataset.n = (COUNTS[d.data ? this.doc.string(d.data) : 1] ?? COUNTS[1])(v.num);
     else if (type === T.bullet) el.dataset.n = '';
     let body = el;
     el.textContent = '';
@@ -2155,17 +2363,18 @@ export class Editor {
       x = e;
     };
     if (bits & 16) w('code');
-    if (bits & 128) w(((look >>> 8) & 255) === 1 ? 'sup' : 'sub');
+    if (bits & 128) w(lookAt(look, 7) === 1 ? 'sup' : 'sub');
     if (bits & 8) w('s');
     if (bits & 4) w('u');
     if (bits & 2) w('em');
     if (bits & 1) w('strong');
-    if (bits & 768)
+    if (bits & 1792)
       w('span', (e) => {
-        if (bits & 256) e.className = 'rb-ink' + ((look >>> 16) & 255);
-        if (bits & 512) e.style.fontSize = SIZES[look >>> 24] ?? '';
+        if (bits & 256) e.className = 'rb-ink' + lookAt(look, 8);
+        if (bits & 512) e.style.fontSize = SIZES[lookAt(look, 9)] ?? '';
+        if (bits & 1024) e.style.fontFamily = FONTS[lookAt(look, 10)]?.[1] ?? '';
       });
-    if (bits & 64) w('mark', (e) => (e.dataset.color = look & 255));
+    if (bits & 64) w('mark', (e) => (e.dataset.color = lookAt(look, 6)));
     if (bits & 32)
       w('a', (e) => {
         const to = kept(this.doc.string(link));
@@ -2183,6 +2392,7 @@ export class Editor {
     }
     if (state === 1) w('ins');
     if (state === 2) w('del', (e) => (e.contentEditable = 'false'));
+    if (state === 3) w('span', (e) => (e.className = 'rb-restyled'));
     return x;
   }
   authorAt(i) {
@@ -3344,6 +3554,25 @@ export const base = {
       ),
     insertMarkdown: (ed, md) => ed.run((d) => d.markdown(md)),
     image: (ed, src) => ed.run((d) => d.drop({ text: RS, attrs: [T.image, d.intern(src)], marks: [] })),
+    /** How the numbered list at the caret counts: a key of `COUNTS`. */
+    count: (ed, how) => {
+      const { doc } = ed;
+      const { indent } = doc.info(ed.state.focus);
+      const mine = (id) => id !== null && doc.info(id).type === T.number;
+      let a = ed.state.focus;
+      while (mine(doc.prev(a))) a = doc.prev(a);
+      ed.run((d) => {
+        const s = d.state();
+        d.group(() => {
+          for (let id = a; mine(id); id = d.next(id))
+            if (d.info(id).indent === indent) {
+              d.select(id, 0);
+              d.setAttr(3, how === '1' ? 0 : d.intern(how));
+            }
+        });
+        d.select(s.anchor, s.anchorOffset, s.focus, s.focusOffset);
+      });
+    },
     embed: (ed, data) =>
       ed.run((d) => d.drop({ text: RS, attrs: [T.embed, d.intern(JSON.stringify(data))], marks: [] })),
     imageFile: (ed, file) => {

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const browsers = (process.argv[2] ?? 'chromium').split(',');
-const suites = (process.argv[3] ?? 'type,rich,ime,extras,safe,app,more,docs,home,pkg,storm').split(',');
+const suites = (process.argv[3] ?? 'type,rich,ime,extras,safe,app,more,blocks,docs,home,pkg,storm').split(',');
 const dir = fileURLToPath(new URL('.', import.meta.url));
 let failed = 0;
 const run = (file, env = {}) => {
@@ -28,6 +28,6 @@ const run = (file, env = {}) => {
           .replace(/^\w+ \w+ /, ''),
   );
 };
-if (!process.argv[3]) for (const s of ['engine', 'ai', 'server']) run(s + '.mjs');
+if (!process.argv[3]) for (const s of ['engine', 'ai', 'compare', 'convert', 'server']) run(s + '.mjs');
 for (const ENGINE of browsers) for (const s of suites) run(s + '.mjs', { ENGINE });
 process.exit(failed ? 1 : 0);

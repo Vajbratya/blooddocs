@@ -88,26 +88,56 @@ fn fx_add(mut d: Doc, o: u32, slot: u32, len: u32, prev: u32) {
     d.ops[o].fxn += 1
 }
 
+/// In the length of an `Fx`: the entry is about `Run.ok`, not `Run.vis`.
+const UNDER: u32 = 0x8000_0000
+
+/// Remembers the decision that op `o` replaced under a suggestion.
+fn ok_add(mut d: Doc, o: u32, r: Run) {
+    d.fx.push(Fx { slot: r.slot, len: r.len | UNDER, prev: r.ok })
+    d.ops[o].fxn += 1
+}
+
+/// Whether op `w - 1` only suggests to show or hide something.
+@inline
+fn sug(d: Doc, w: u32) -> bool { d.clients[d.ops[w - 1].cl].sug && d.ops[w - 1].val & 2 == 0 }
+
+/// The decision that holds for a run: the op that showed or hid it, or the one under a suggestion.
+@inline
+fn decided(d: Doc, vis: u32, ok: u32) -> u32 { if vis != 0 && sug(d, vis) { ok } else { vis } }
+
 const WIN: u32 = 0
 const HIDE: u32 = 1
 const BACK: u32 = 2
 const SWAPV: u32 = 3
 const SWAPS: u32 = 4
+const SWAPO: u32 = 5
 
 fn after(mut d: Doc, r: Run, md: u32, x: u32) -> Run {
     let y = r
     if md == WIN {
-        if !beats(d, x, r.vis) { return r }
+        let ok = r.ok
+        if !beats(d, x, r.vis) {
+            // It lost to a suggestion, and can still be the decision that the suggestion is about.
+            if !d.sugs || sug(d, x + 1) || !sug(d, r.vis) || !beats(d, x, r.ok) { return r }
+            ok_add(mut d, x, r)
+            y.ok = x + 1
+            return y
+        }
+        if d.sugs && sug(d, x + 1) { ok = decided(d, r.vis, r.ok) }
         fx_add(mut d, x, r.slot, r.len, r.vis)
+        if ok != r.ok { ok_add(mut d, x, r) }
+        y.ok = ok
         y.vis = x + 1
-        y.fl = if d.ops[x].val == 0 { r.fl | DEL } else { r.fl & ~DEL }
+        y.fl = if d.ops[x].val & 1 == 0 { r.fl | DEL } else { r.fl & ~DEL }
     } else if md == HIDE {
         y.fl = r.fl | FUT
     } else if md == BACK {
         y.fl = r.fl & ~FUT
     } else if md == SWAPV {
         y.vis = x
-        y.fl = if x != 0 && d.ops[x - 1].val == 0 { r.fl | DEL } else { r.fl & ~DEL }
+        y.fl = if x != 0 && d.ops[x - 1].val & 1 == 0 { r.fl | DEL } else { r.fl & ~DEL }
+    } else if md == SWAPO {
+        y.ok = x
     } else {
         y.st = x
     }
@@ -126,7 +156,7 @@ fn mutate(mut d: Doc, slot: u32, len: u32, md: u32, x: u32) -> u32 {
         let b = d.owner[p]
         if d.blks[b].up && d.blks[b].m.slot == p {
             let r = d.blks[b].m
-            was = if md == SWAPV { r.vis } else { r.st }
+            was = if md == SWAPV { r.vis } else if md == SWAPO { r.ok } else { r.st }
             let y = after(mut d, r, md, x)
             d.blks[b].m = y
             if r.shown() != y.shown() && !y.shown() {
@@ -152,7 +182,7 @@ fn mutate(mut d: Doc, slot: u32, len: u32, md: u32, x: u32) -> u32 {
             cut(mut d.blks[b].runs, i, end - r.slot)
             r = d.blks[b].runs[i]
         }
-        was = if md == SWAPV { r.vis } else { r.st }
+        was = if md == SWAPV { r.vis } else if md == SWAPO { r.ok } else { r.st }
         let y = after(mut d, r, md, x)
         d.blks[b].runs[i] = y
         if y.shown() && !r.shown() && !d.blks[b].reveal && has_rs(d, y.slot, y.len) {
@@ -239,12 +269,13 @@ fn apply_mark(mut d: Doc, o: u32) {
 fn attr_from(d: Doc, b: u32, k: u32, w: u32) -> u32 {
     if w != 0 { return d.ops[w - 1].val }
     let i = d.blks[b].init
-    if k == 0 { i & 0xff } else if k == 1 { i >> 8 & 0xff } else if k == 2 { i >> 16 & 0xff } else if k == 3 { d.blks[b].idata } else { i >> 24 }
+    if k == 0 { i & 0xff } else if k == 1 { i >> 8 & 0xff } else if k == 2 { i >> 16 & 0xff } else if k == 3 { d.blks[b].idata } else if k == 4 { i >> 24 } else { 0 }
 }
 
 fn set_attr(mut d: Doc, b: u32, k: u32, w: u32) {
-    d.blks[b].w[k] = w
-    d.blks[b].a[k] = attr_from(d, b, k, w)
+    d.blks[b].w[ix(k)] = w
+    d.blks[b].a[ix(k)] = attr_from(d, b, k, w)
+    if k == A_LOCK { d.locks = true }
     d.blks[b].measured = false
     if d.blks[b].a[0] == T_TOGGLE { d.toggles = true }
     d.refold = true
@@ -279,6 +310,12 @@ fn apply_set(mut d: Doc, o: u32) {
             d.meta[i].op = o + 1
             d.meta[i].val = op.val
         }
+        // An author who puts `s:` and a name in the map says that all it does is a suggestion.
+        let s = d.strs[op.c]
+        if s.len > 2 && d.strb[s.at] == 0x73 && d.strb[s.at + 1] == 0x3a {
+            d.clients[op.cl].sug = true
+            d.sugs = true
+        }
         return
     }
     for i in op.a..op.a + op.rn {
@@ -287,7 +324,7 @@ fn apply_set(mut d: Doc, o: u32) {
         while p < g.slot + g.len {
             if d.text[p] == RS {
                 let b = blk_at(d, p)
-                let w = d.blks[b].w[k]
+                let w = d.blks[b].w[ix(k)]
                 if beats(d, o, w) {
                     fx_add(mut d, o, p, 1, w)
                     set_attr(mut d, b, k, o + 1)
@@ -312,7 +349,7 @@ fn log(mut d: Doc, x: Op) -> u32 {
 }
 
 fn local(mut d: Doc, kind: u8, key: u32, len: u32) -> Op {
-    Op { kind, key: key.to_u8(), cl: 0, lam: d.lam + 1, len, grp: d.grp, t: d.now, ..Op.default() }
+    Op { kind, key: key.to_u8(), cl: d.me, lam: d.lam + 1, len, grp: d.grp, t: d.now, ..Op.default() }
 }
 
 /// Inserts the text already pushed to the arena from `slot` on, right after slot `ol`.
@@ -322,13 +359,42 @@ fn put_text(mut d: Doc, slot: u32, ol: u32) -> u32 {
     let orr = slot_next(d, b, i)
     let x = local(mut d, K_INS, 0, len)
     let o = log(mut d, Op { a: slot, b: ol, c: orr, ..x })
-    add_span(mut d, Span { slot, len, cl: 0, lam: x.lam })
-    place(mut d, b, i, Run { slot, len, lam: x.lam, cl: 0, ol, orr, vis: 0, st: 0, fl: 0 })
+    add_span(mut d, Span { slot, len, cl: d.me, lam: x.lam })
+    place(mut d, b, i, Run { slot, len, lam: x.lam, cl: d.me, ol, orr, vis: 0, ok: 0, st: 0, fl: 0 })
     o
 }
 
-/// Shows (1) or hides (0) every range in `d.vr`, then empties it.
+/// Both authors of this copy: the one who writes and the one who suggests.
+@inline
+pub fn ours(d: Doc, c: u32) -> bool { c == 0 || d.alt != 0 && c == d.alt }
+
+@inline
+fn myself(d: Doc, c: u32) -> bool { ours(d, c) || d.clients[c].mine }
+
+/// A locked block, in a copy that may not change those.
+@inline
+pub fn shut(d: Doc, b: u32) -> bool { d.locks && !d.open && d.blks[b].a[5] != 0 }
+
+/// Takes out of `d.vr` what is in locked blocks, and the markers that keep text out of one.
+fn spare(mut d: Doc) {
+    let all = std.mem.take(mut d.vr)
+    for g in all {
+        for p in g.slot..g.slot + g.len {
+            let b = blk_at(d, p)
+            if shut(d, b) { continue }
+            if d.blks[b].m.slot == p && b != 0 {
+                let q = prev_blk(d, b)
+                if q != NONE && shut(d, q) && (d.blks[b].vlen > 0 || next_blk(d, b) == NONE) { continue }
+            }
+            vr_add(mut d, p, 1)
+        }
+    }
+}
+
+/// Shows (1) or hides (0) every range in `d.vr`, then empties it. 3 and 2 do the same to put a
+/// suggestion back to waiting.
 fn put_vis(mut d: Doc, val: u32) {
+    if d.locks && !d.open { spare(mut d) }
     let n = d.vr.len()
     if n == 0 { return }
     let a = d.rng.len().to_u32()
@@ -373,6 +439,10 @@ pub fn put_meta(mut d: Doc, key: u32, val: u32) {
 /// Sets an attribute on every block whose marker is in `d.vr`, then empties it.
 fn put_set(mut d: Doc, key: u32, val: u32) {
     if !fits(K_SET, key.to_u8(), val) || key == 3 && val.to_u64() >= d.strs.len() { d.vr.clear() }
+    if key != A_LOCK && d.locks && !d.open {
+        let all = std.mem.take(mut d.vr)
+        for g in all { if !shut(d, blk_at(d, g.slot)) { d.vr.push(g) } }
+    }
     let n = d.vr.len()
     if n == 0 { return }
     let a = d.rng.len().to_u32()
@@ -425,7 +495,7 @@ fn open(mut d: Doc) {
     d.was = std.mem.take(mut d.redo)
     d.grp += 1
     let f = d.ops.len().to_u32()
-    d.undo.push(Grp { id: d.grp, first: f, last: f, sa: slot_at(d, d.ab, d.ao), sf: slot_at(d, d.fb, d.fo), ea: 0, ef: 0 })
+    d.undo.push(Grp { id: d.grp, first: f, last: f, sa: slot_at(d, d.ab, d.ao), sf: slot_at(d, d.fb, d.fo), ea: 0, ef: 0, rev: false })
 }
 
 /// Drops the step that is open when nothing happened in it, and brings back what could be redone.
@@ -450,7 +520,7 @@ pub fn done(mut d: Doc) {
 }
 
 @inline
-fn shown_by(d: Doc, w: u32) -> bool { w == 0 || d.ops[w - 1].val != 0 }
+fn shown_by(d: Doc, w: u32) -> bool { w == 0 || d.ops[w - 1].val & 1 != 0 }
 
 /// Takes back mark `o`. What it changed gets the value it had before, and so does text typed inside it
 /// since. Where someone else has marked it again their choice stays, unless `id` is 0.
@@ -511,7 +581,7 @@ fn unmark(mut d: Doc, o: u32, id: u32) {
             let w = d.styles[r.st].op[k]
             let e = out.len()
             if going { out[e - 2] = r.slot }
-            if w == 0 || id != 0 && d.ops[w - 1].cl != 0 {
+            if w == 0 || id != 0 && !myself(d, d.ops[w - 1].cl) {
                 going = false
             } else if going && out[e - 1] == v {
                 out[e - 3] = r.slot + r.len - 1
@@ -545,13 +615,14 @@ fn unmark(mut d: Doc, o: u32, id: u32) {
 }
 
 /// Writes the ops that take back ops `first..last` that match group `id` (0 for all of them).
-fn invert(mut d: Doc, first: u32, last: u32, id: u32) {
+fn invert(mut d: Doc, first: u32, last: u32, id: u32, vis: bool) {
     let dir: u32 = 2
     let i = last
     while i > first {
         i -= 1
         let op = d.ops[i]
-        if id != 0 && (op.grp != id || op.cl != 0) || op.kind == K_SET && op.key == 5 { continue }
+        if id != 0 && (op.grp != id || !myself(d, op.cl)) || op.kind == K_SET && op.key == 5 { continue }
+        if op.kind == K_VIS && !vis { continue }
         if op.kind == K_INS {
             if dir == 1 { put_vis(mut d, 1) }
             dir = 0
@@ -559,12 +630,12 @@ fn invert(mut d: Doc, first: u32, last: u32, id: u32) {
             continue
         }
         if op.kind == K_VIS {
-            let to: u32 = 1 - op.val
+            let to: u32 = 1 - (op.val & 1)
             if dir != to && dir != 2 { put_vis(mut d, dir) }
             dir = to
             for j in op.fx..op.fx + op.fxn {
                 let f = d.fx[j]
-                if shown_by(d, f.prev) == (to == 1) { vr_add(mut d, f.slot, f.len) }
+                if f.len & UNDER == 0 && shown_by(d, f.prev) == (to == 1) { vr_add(mut d, f.slot, f.len) }
             }
             continue
         }
@@ -578,8 +649,8 @@ fn invert(mut d: Doc, first: u32, last: u32, id: u32) {
         let v = NONE
         for j in op.fx..op.fx + op.fxn {
             let f = d.fx[j]
-            let w = d.blks[blk_at(d, f.slot)].w[k]
-            if id != 0 && w != 0 && d.ops[w - 1].cl != 0 { continue }
+            let w = d.blks[blk_at(d, f.slot)].w[ix(k)]
+            if id != 0 && w != 0 && !myself(d, d.ops[w - 1].cl) { continue }
             let was = attr_from(d, blk_at(d, f.slot), k, f.prev)
             if was != v && d.vr.len() > 0 { put_set(mut d, k, v) }
             v = was
@@ -588,6 +659,52 @@ fn invert(mut d: Doc, first: u32, last: u32, id: u32) {
         put_set(mut d, k, v)
     }
     if dir != 2 { put_vis(mut d, dir) }
+}
+
+/// A place that op `i` changed.
+fn spot(d: Doc, i: u32) -> u32 {
+    let o = d.ops[i]
+    if o.kind == K_INS { o.a + o.len - 1 } else if o.kind == K_MARK { o.a } else { d.rng[o.a].slot }
+}
+
+/// Makes the steps of author `gid`, from before this copy was opened, steps that can be undone here.
+pub fn adopt(mut d: Doc, gid: u32) {
+    let c = known(d, gid)
+    if c == NONE || myself(d, c) { return }
+    d.clients[c].mine = true
+    let all = std.mem.take(mut d.undo)
+    let old: Vec<Grp> = []
+    let t: u32 = 0
+    let k: u8 = 9
+    for i in 0..d.ops.len().to_u32() {
+        let o = d.ops[i]
+        if o.cl != c || o.kind == K_SET && o.key == 5 { continue }
+        let at = spot(d, i)
+        if old.len() == 0 || o.t != t && (o.kind != k || o.t - t >= 12) {
+            d.grp += 1
+            old.push(Grp { id: d.grp, first: i, last: i, sa: at, sf: at, ea: at, ef: at, rev: false })
+        }
+        let n = old.len() - 1
+        old[n].last = i + 1
+        old[n].ea = at
+        old[n].ef = at
+        d.ops[i].grp = old[n].id
+        t = o.t
+        k = o.kind
+    }
+    // Steps from several sessions stand in the order they were made in.
+    let a: u64 = 0
+    let b: u64 = 0
+    while a < all.len() || b < old.len() {
+        if b == old.len() || a < all.len() && all[a].first < old[b].first {
+            d.undo.push(all[a])
+            a += 1
+        } else {
+            d.undo.push(old[b])
+            b += 1
+        }
+    }
+    d.gkind = 0
 }
 
 pub fn select_slots(mut d: Doc, a: u32, f: u32) {
@@ -608,13 +725,129 @@ pub fn undo(mut d: Doc, dir: u32) -> bool {
     d.grp += 1
     d.gkind = 0
     let first = d.ops.len().to_u32()
-    invert(mut d, s.first, s.last, s.id)
+    if s.rev {
+        let i = s.last
+        while i > s.first {
+            i -= 1
+            if d.ops[i].kind == K_VIS { unjudge(mut d, i) }
+        }
+    }
+    invert(mut d, s.first, s.last, s.id, !s.rev)
     settle(mut d)
-    let back = Grp { id: d.grp, first, last: d.ops.len().to_u32(), sa: s.ea, sf: s.ef, ea: s.sa, ef: s.sf }
+    let back = Grp { id: d.grp, first, last: d.ops.len().to_u32(), sa: s.ea, sf: s.ef, ea: s.sa, ef: s.sf, rev: s.rev }
     if dir == 0 { d.redo.push(back) } else { d.undo.push(back) }
     select_slots(mut d, s.sa, s.sf)
     d.want = false
     true
+}
+
+// ── suggestions ───────────────────────────────────────────────────────────────────────────────
+
+/// The run that holds `slot` now.
+fn run_at(d: Doc, slot: u32) -> Run {
+    let b = d.owner[slot]
+    if d.blks[b].up && d.blks[b].m.slot == slot { return d.blks[b].m }
+    d.blks[b].runs[find_run(d.blks[b].runs, slot, 0)]
+}
+
+/// Whether characters by `cl` wait for someone: 1 suggested, 2 suggested to go, 0 neither. `vis` and
+/// `ok` are as in a run.
+fn waits(d: Doc, vis: u32, ok: u32, cl: u32) -> u32 {
+    let w = decided(d, vis, ok)
+    let was = if w == 0 { !d.clients[cl].sug } else { let v = d.ops[w - 1].val
+        if v & 2 != 0 { v & 1 == 0 } else { v & 1 != 0 } }
+    let now = shown_by(d, vis)
+    if now == was { 0 } else if now { 1 } else { 2 }
+}
+
+/// The same for a run as it is on the page.
+@inline
+pub fn pending(d: Doc, r: Run) -> u32 {
+    if !d.sugs || r.fl & FUT != 0 { return 0 }
+    waits(d, r.vis, r.ok, r.cl)
+}
+
+/// What op `w` replaced at `slot`.
+fn prior(d: Doc, w: u32, slot: u32) -> u32 {
+    let o = d.ops[w - 1]
+    for j in o.fx..o.fx + o.fxn { if d.fx[j].slot == slot { return d.fx[j].prev } }
+    0
+}
+
+/// Whether the author of op `w - 1` only suggests.
+@inline
+fn idea(d: Doc, w: u32) -> bool { d.clients[d.ops[w - 1].cl].sug }
+
+/// The value mark `k` had at `slot` before anyone suggested another one. `NONE` when nobody did.
+pub fn mark_was(d: Doc, st: u32, k: u32, slot: u32) -> u32 {
+    let w = d.styles[st].op[k]
+    if w == 0 || !idea(d, w) { return NONE }
+    let v = d.styles[st].val[k]
+    while w != 0 && idea(d, w) {
+        let o = d.ops[w - 1]
+        let p: u32 = 0
+        let found = false
+        for j in o.fx..o.fx + o.fxn {
+            let f = d.fx[j]
+            if slot >= f.slot && slot < f.slot + f.len {
+                p = f.prev
+                found = true
+                break
+            }
+        }
+        // Text typed inside the mark later has no older value of its own.
+        if !found { return NONE }
+        v = d.styles[p].val[k]
+        w = d.styles[p].op[k]
+    }
+    if v == d.styles[st].val[k] { NONE } else { v }
+}
+
+/// The value attribute `k` of block `b` had before anyone suggested another one. `NONE` when nobody did.
+pub fn attr_was(d: Doc, b: u32, k: u32) -> u32 {
+    let w = d.blks[b].w[k]
+    if w == 0 || !idea(d, w) || d.clients[d.blks[b].m.cl].sug { return NONE }
+    while w != 0 && idea(d, w) { w = prior(d, w, d.blks[b].m.slot) }
+    let v = attr_from(d, b, k, w)
+    if v == d.blks[b].a[k] { NONE } else { v }
+}
+
+/// Writes as the suggesting author `gid`, or as oneself again when it is 0. True while that author has
+/// not said yet that it only suggests, which is an entry `s:...` in the map.
+pub fn suggest(mut d: Doc, gid: u32) -> bool {
+    d.gkind = 0
+    if gid == 0 {
+        d.me = 0
+        return false
+    }
+    let c = client_of(mut d, gid)
+    d.alt = c
+    d.me = c
+    !d.clients[c].sug
+}
+
+/// Takes back a decision: what op `o` accepted or refused goes back to how it was, waiting or not.
+fn unjudge(mut d: Doc, o: u32) {
+    let op = d.ops[o]
+    let at: u32 = 4
+    for j in op.fx..op.fx + op.fxn {
+        let f = d.fx[j]
+        if f.len & UNDER != 0 { continue }
+        let p = f.slot
+        while p < f.slot + f.len {
+            let r = run_at(d, p)
+            let e = if r.slot + r.len < f.slot + f.len { r.slot + r.len } else { f.slot + f.len }
+            let v: u32 = if shown_by(d, f.prev) { 1 } else { 0 }
+            if waits(d, f.prev, r.ok, r.cl) != 0 { v |= 2 }
+            if v != at {
+                put_vis(mut d, at)
+                at = v
+            }
+            vr_add(mut d, p, e - p)
+            p = e
+        }
+    }
+    put_vis(mut d, at)
 }
 
 // ── versions ──────────────────────────────────────────────────────────────────────────────────
@@ -637,9 +870,11 @@ fn flip(mut d: Doc, o: u32, on: bool) {
         } else if op.kind == K_SET {
             let b = blk_at(d, f.slot)
             let k = op.key.to_u32()
-            let w = d.blks[b].w[k]
+            let w = d.blks[b].w[ix(k)]
             set_attr(mut d, b, k, f.prev)
             d.fx[j].prev = w
+        } else if f.len & UNDER != 0 {
+            d.fx[j].prev = mutate(mut d, f.slot, f.len & ~UNDER, SWAPO, f.prev)
         } else {
             d.fx[j].prev = mutate(mut d, f.slot, f.len, if op.kind == K_VIS { SWAPV } else { SWAPS }, f.prev)
         }
@@ -670,7 +905,7 @@ pub fn restore(mut d: Doc, v: u32) {
     let n = d.ops.len().to_u32()
     goto(mut d, n)
     tx(mut d, 0)
-    invert(mut d, v, n, 0)
+    invert(mut d, v, n, 0, true)
     d.ab = 0
     d.ao = 0
     d.fb = 0
@@ -696,41 +931,95 @@ pub fn set_base(mut d: Doc, v: u32) {
     goto(mut d, n)
 }
 
-/// Keeps (`yes`) or takes back every change since the base inside slots reachable from the selection.
+/// Accepts (`yes`) or takes back what is in the selection: suggestions, and changes since the base.
 pub fn review(mut d: Doc, yes: bool) {
     let s = ordered(d)
     let sa = slot_at(d, d.ab, d.ao)
     let sf = slot_at(d, d.fb, d.fo)
     let c = cur_at(d, s.b1)
-    if !yes { tx(mut d, 0) }
-    let ins: Vec<Rng> = []
-    let del: Vec<Rng> = []
+    if !yes || d.sugs { tx(mut d, 0) }
+    // A decision is never itself a suggestion.
+    let me = d.me
+    d.me = 0
+    let wait = false
+    let show: Vec<Rng> = []
+    let hide: Vec<Rng> = []
+    // Suggested marks as (first slot, last slot, mark, value), and attributes as (marker, attribute, value).
+    let ms: Vec<u32> = []
+    let at: Vec<u32> = []
     loop {
         let b = c.blk(d)
         let m = d.blks[b].m
-        if (b != s.b1 || s.o1 == 0) && b != 0 && m.fl & BASE == 0 { if yes { d.blks[b].m.fl = m.fl | BASE } else { ins.push(Rng { slot: m.slot, len: 1 }) } }
+        if (b != s.b1 || s.o1 == 0) && b != 0 {
+            let g = Rng { slot: m.slot, len: 1 }
+            if pending(d, m) == 1 {
+                wait = true
+                if yes { show.push(g) } else { hide.push(g) }
+            } else if !yes && d.based && m.fl & BASE == 0 { hide.push(g) }
+            if yes { d.blks[b].m.fl = m.fl | BASE }
+        }
+        if d.sugs {
+            for k in 0u32..5u32 {
+                let v = attr_was(d, b, k)
+                if v == NONE { continue }
+                at.push(m.slot)
+                at.push(k)
+                at.push(if yes { d.blks[b].a[k] } else { v })
+            }
+        }
         let o: u32 = 0
         for j in 0..d.blks[b].runs.len() {
             let r = d.blks[b].runs[j]
             let e = if r.shown() { o + r.len } else { o }
             let inside = (b != s.b1 || e >= s.o1 && (e > s.o1 || !r.shown())) && (b != s.b2 || o <= s.o2 && (o < s.o2 || !r.shown()))
-            if inside && r.shown() && r.fl & BASE == 0 {
-                if yes { d.blks[b].runs[j].fl = r.fl | BASE } else { ins.push(Rng { slot: r.slot, len: r.len }) }
-            }
-            if inside && !r.shown() && r.fl & BASE != 0 {
-                if yes { d.blks[b].runs[j].fl = r.fl & ~BASE } else { del.push(Rng { slot: r.slot, len: r.len }) }
-            }
             o = e
+            if !inside { continue }
+            let g = Rng { slot: r.slot, len: r.len }
+            let w = pending(d, r)
+            if w != 0 {
+                wait = true
+                if yes == (w == 1) { show.push(g) } else { hide.push(g) }
+            } else if !yes && d.based {
+                if r.shown() && r.fl & BASE == 0 { hide.push(g) }
+                if !r.shown() && r.fl & BASE != 0 { show.push(g) }
+            }
+            if yes { d.blks[b].runs[j].fl = if r.shown() { r.fl | BASE } else { r.fl & ~BASE } }
+            if !d.sugs || !r.shown() || r.st == 0 { continue }
+            for k in 0u32..12u32 {
+                let v = mark_was(d, r.st, k, r.slot)
+                if v == NONE { continue }
+                ms.push(r.slot)
+                ms.push(r.slot + r.len - 1)
+                ms.push(k)
+                ms.push(if yes { d.styles[r.st].val[k] } else { v })
+            }
         }
         d.blks[b].ver += 1
         if b == s.b2 || !step(mut c, d) { break }
     }
-    if yes { return }
-    for g in ins { vr_add(mut d, g.slot, g.len) }
+    if yes && !d.sugs {
+        d.me = me
+        return
+    }
+    for g in hide { vr_add(mut d, g.slot, g.len) }
     put_vis(mut d, 0)
-    for g in del { vr_add(mut d, g.slot, g.len) }
+    for g in show { vr_add(mut d, g.slot, g.len) }
     put_vis(mut d, 1)
+    let i: u64 = 0
+    while i < ms.len() {
+        put_mark(mut d, ms[i], ms[i + 1], ms[i + 2], ms[i + 3])
+        i += 4
+    }
+    i = 0
+    while i < at.len() {
+        d.vr.push(Rng { slot: at[i], len: 1 })
+        put_set(mut d, at[i + 1], at[i + 2])
+        i += 3
+    }
     settle(mut d)
+    d.me = me
     select_slots(mut d, sa, sf)
     done(mut d)
+    let n = d.undo.len()
+    if wait && n > 0 && d.undo[n - 1].id == d.grp { d.undo[n - 1].rev = true }
 }

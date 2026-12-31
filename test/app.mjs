@@ -71,7 +71,7 @@ await p.waitForTimeout(250);
 await shot('review');
 T('ins shown', (await p.locator('ins').count()) > 0);
 for (let i = 0; i < 9 && (await p.locator('#review').isVisible()); i++) {
-  await p.click('text=Take back');
+  await p.click('#review >> text=/^Reject$/');
   await p.waitForTimeout(100);
 }
 T('taken back', (await md()) === first, (await md()).slice(200, 420));
@@ -106,7 +106,7 @@ T(
     '# Plan\n\nYesterday The quick brown fox jumps over the lazy dog. And ran.\n\nSecond paragraph.\n\nAdded on the branch.',
   m,
 );
-await p.click('text=Keep all');
+await p.click('text=Accept all');
 T('no marks left', (await p.locator('ins').count()) === 0);
 await p.click('#act-authors');
 await p.waitForTimeout(150);
@@ -221,6 +221,22 @@ await p.evaluate(() => {
   e.run((d) => d.insert('in time', 1));
 });
 T('menu before a frame', (await md()).trim() === '- [ ] in time', await md());
+// Undo after the page was closed and opened again.
+await p.click('#act-open');
+await p.click('text=New page');
+await p.waitForTimeout(200);
+await W('kept', { delay: 5 });
+await p.waitForTimeout(1500);
+await W(' and more', { delay: 5 });
+await p.waitForTimeout(1200);
+await p.reload();
+await p.waitForFunction('window.rubric');
+await p.waitForTimeout(900);
+T('page came back', (await md()).trim() === 'kept and more', await md());
+await K('Control+z');
+T('undo after reload', (await md()).trim() === 'kept', await md());
+await K('Control+Shift+z');
+T('redo after reload', (await md()).trim() === 'kept and more', await md());
 console.log(engine, 'app ok', ok, 'bad', bad, 'errs', p.errs.length);
 await b.close();
 srv.close();

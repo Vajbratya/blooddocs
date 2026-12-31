@@ -17,7 +17,7 @@ export type BlockType =
   | 'embed'
   | 'toggle';
 export type MarkType =
-  'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'highlight' | 'script' | 'color' | 'size';
+  'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'highlight' | 'script' | 'color' | 'size' | 'font';
 export interface TiptapNode {
   type: string;
   attrs?: Record<string, any>;
@@ -31,6 +31,10 @@ export const TYPES: BlockType[];
 export const MARKS: MarkType[];
 export const INKS: string[];
 export const SIZES: string[];
+/** Fonts for a stretch of text, as [name, CSS]. */
+export const FONTS: [name: string, css: string][];
+/** How numbered lists count: `a`, `A`, `i`, `I`, `01`, `word` and `symbol`. */
+export const COUNTS: Record<string, (n: number) => string>;
 /** Loads and compiles `rubric.wasm`. One engine serves any number of editors. */
 export function loadEngine(url?: string | URL): Promise<Engine>;
 
@@ -53,6 +57,8 @@ export interface State {
   words: number;
   /** Index into `TYPES` of the block with the caret. */
   type: number;
+  /** Whether anyone suggested something in this document. */
+  suggested: boolean;
   empty: boolean;
 }
 export interface BlockInfo {
@@ -64,6 +70,7 @@ export interface BlockInfo {
   live: boolean;
   align: number;
   folded: boolean;
+  locked: boolean;
 }
 export interface Place {
   id: number;
@@ -110,8 +117,8 @@ export class Doc {
   mark(name: MarkType, value?: number): void;
   markAt(name: MarkType): number;
   clearMarks(): void;
-  /** 0 type, 1 indent, 2 flag, 3 data, 4 alignment. */
-  setAttr(key: 0 | 1 | 2 | 3 | 4, value: number, mode?: number): void;
+  /** 0 type, 1 indent, 2 flag, 3 data, 4 alignment, 6 lock. */
+  setAttr(key: 0 | 1 | 2 | 3 | 4 | 6, value: number, mode?: number): void;
   intern(s: string): number;
   string(id: number): string;
   /** Everything `f` does becomes one undo step. */
@@ -139,6 +146,20 @@ export class Doc {
   restore(version: number): void;
   compare(version: number | null): void;
   review(keep: boolean): void;
+  /** Suggests from here on. What this copy does waits for a review, for everyone who has the document. */
+  suggest(on?: boolean): void;
+  readonly suggesting?: boolean;
+  /** Accepts or rejects every suggestion. */
+  settle(keep: boolean): void;
+  /** The suggestion or change at a place. */
+  changeAt(
+    id: number,
+    offset: number,
+  ): { id: number; from: number; to: number; who: number; added: string; removed: string; restyled: string } | null;
+  /** Makes the steps of an earlier author undoable here. */
+  adopt(author: number): void;
+  /** Lets this copy change locked blocks. */
+  unlocked(on?: boolean): void;
   log(from?: number): { kind: number; author: number; time: number; size: number }[];
   pin(): Pin;
   findPin(author: number, time: number): Place | null;
@@ -207,7 +228,8 @@ export class Editor {
   exec(command: string, ...args: any[]): unknown;
   run(f: (doc: Doc) => void, options?: { reveal?: boolean; focus?: boolean }): void;
   setContent(content: string | TiptapNode): void;
-  getJSON(): TiptapNode;
+  /** With `changes`, suggestions come as `insertion` and `deletion` marks. */
+  getJSON(options?: { changes?: boolean }): TiptapNode;
   getHTML(): string;
   getMarkdown(): string;
   getText(): string;
@@ -233,7 +255,8 @@ export class Desk {
   on(name: 'change' | 'select' | 'ops' | 'online' | 'failed', f: (x: any) => void): () => void;
   run(f: (doc: Doc) => void): void;
   setContent(content: string | TiptapNode): void;
-  getJSON(): TiptapNode;
+  /** With `changes`, suggestions come as `insertion` and `deletion` marks. */
+  getJSON(options?: { changes?: boolean }): TiptapNode;
   getHTML(): string;
   getMarkdown(): string;
   getText(): string;

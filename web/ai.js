@@ -69,7 +69,12 @@ const someone = () => 1000 + Math.floor(Math.random() * 0xffff0000);
 const never = new AbortController().signal;
 
 /** Changes the selected blocks the way `ask` says. Resolves to the number of edits. */
-export async function edit(model, ed, ask, { author = someone(), signal = never, as = sign(model) } = {}) {
+export async function edit(
+  model,
+  ed,
+  ask,
+  { author = someone(), signal = never, as = sign(model), suggest = !!ed.doc.suggesting } = {},
+) {
   const s = ed.state;
   const ids = [];
   for (let id = s.from; id !== null && ids.length < 60; id = ed.doc.next(id)) {
@@ -99,6 +104,7 @@ export async function edit(model, ed, ask, { author = someone(), signal = never,
   if (ed.gone || signal.aborted) return 0;
   fork.tick();
   fork.put('u:' + author, as);
+  if (suggest) fork.suggest();
   fork.group(() =>
     r.forEach((b, k) => {
       for (const [x, y, t] of diff(texts[k], flat(b))) {
@@ -154,7 +160,14 @@ export async function write(
   model,
   ed,
   ask,
-  { at = ed.state.focus, author = someone(), signal = never, caret = () => {}, as = sign(model) } = {},
+  {
+    at = ed.state.focus,
+    author = someone(),
+    signal = never,
+    caret = () => {},
+    as = sign(model),
+    suggest = !!ed.doc.suggesting,
+  } = {},
 ) {
   const fork = ed.doc.fork(author);
   const near = [];
@@ -162,6 +175,7 @@ export async function write(
   let sent = fork.state().versions;
   fork.tick();
   fork.put('u:' + author, as);
+  if (suggest) fork.suggest();
   // The paragraph being written, and the last block that is finished.
   let block = null;
   let last = at;
@@ -239,13 +253,21 @@ export async function agent(
   model,
   ed,
   ask,
-  { author = someone(), signal = never, caret = () => {}, as = sign(model), only = null } = {},
+  {
+    author = someone(),
+    signal = never,
+    caret = () => {},
+    as = sign(model),
+    only = null,
+    suggest = !!ed.doc.suggesting,
+  } = {},
 ) {
   const fork = ed.doc.fork(author);
   let sent = fork.state().versions;
   let edits = 0;
   fork.tick();
   fork.put('u:' + author, as);
+  if (suggest) fork.suggest();
   /** Before a tool runs, this copy takes in what people wrote meanwhile. */
   const fresh = () => {
     if (ed.gone || signal.aborted) throw new Error('The document was closed');

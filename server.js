@@ -10,9 +10,13 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Doc } from './web/rubric.js';
+import { Desk, Doc } from './web/rubric.js';
+import { compare } from './web/compare.js';
+import { toDocx } from './web/docx.js';
+import { toEpub, toOdt } from './web/convert.js';
 
 const HAVE = 1;
 const OPS = 2;
@@ -31,13 +35,40 @@ const fromHere = ({ headers: { origin } }) =>
 /** `allow(request, name)` returns false to refuse, or 'read' for someone who may only look. Without it,
  *  only pages on this computer get in. Check `request.headers.origin` in yours: a browser sends cookies
  *  along for pages of any site. `host` is the address to listen on: this computer only, unless you say
- *  '0.0.0.0'. `page(request, response)` answers plain requests. */
-export async function serve({ port = 8787, host = '127.0.0.1', dir = './docs', allow = fromHere, page = hello } = {}) {
+ *  '0.0.0.0'. `page(request, response)` answers plain requests.
+ *
+ *  `api: true` adds documents over HTTP at /api/documents, with the same `allow`. `webhook: { url, secret }`
+ *  is told about every document that was saved, and `saved({ name, versions, words })` is called for it. */
+export async function serve({
+  port = 8787,
+  host = '127.0.0.1',
+  dir = './docs',
+  allow = fromHere,
+  page = hello,
+  api = false,
+  webhook = null,
+  saved = null,
+} = {}) {
   const engine = await WebAssembly.compile(await fs.readFile(new URL('./web/rubric.wasm', import.meta.url)));
   await fs.mkdir(dir, { recursive: true });
   const docs = new Map();
   // Some disks take `Plan` and `plan` for the same file.
   const fileOf = (name) => path.join(dir, name.replace(/[A-Z]/g, (c) => '~' + c.toLowerCase()) + '.rubric');
+
+  const report = (name, doc) => {
+    const { versions, words } = doc.state();
+    const what = { event: 'document.saved', name, versions, words, at: new Date().toISOString() };
+    Promise.resolve(saved?.(what)).catch((e) => console.error(e));
+    if (!webhook) return;
+    const body = JSON.stringify(what);
+    const sign = webhook.secret && createHmac('sha256', webhook.secret).update(body).digest('hex');
+    fetch(webhook.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(sign && { 'x-rubric-signature': 'sha256=' + sign }) },
+      body,
+      signal: AbortSignal.timeout(10000),
+    }).catch((e) => console.error(`The webhook did not answer: ${e.message}`));
+  };
 
   const load = async (name) => {
     const file = fileOf(name);
@@ -55,6 +86,7 @@ export async function serve({ port = 8787, host = '127.0.0.1', dir = './docs', a
       await fs.writeFile(file + '.new', doc.since(0));
       await fs.rename(file + '.new', file);
       d.kept = n;
+      report(name, doc);
     };
     /** One save at a time. After a failure it tries again, and the document stays in memory. */
     d.save = () => {
@@ -87,8 +119,119 @@ export async function serve({ port = 8787, host = '127.0.0.1', dir = './docs', a
     docs.delete(name);
   };
 
+  /** Works on a document as if someone had it open, and passes on what `f` changed. */
+  const use = async (name, f) => {
+    let d;
+    do d = await open(name);
+    while (d.gone);
+    d.users++;
+    try {
+      const desk = new Desk({ engine, doc: d.doc });
+      const v = d.doc.state().versions;
+      const out = await f(desk);
+      if (d.doc.state().versions > v) {
+        const m = frame(OPS, d.doc.since(v));
+        for (const x of d.all) if (x.readyState === 1) x.send(m);
+      }
+      return out;
+    } finally {
+      await leave(name, d);
+      if (!d.gone) d.t ??= setTimeout(d.save, 500);
+    }
+  };
+  const there = (name) =>
+    fs.stat(fileOf(name)).then(
+      () => true,
+      () => docs.has(name),
+    );
+  const self = {
+    /** Every document, by name. */
+    async list() {
+      const files = await fs.readdir(dir);
+      return files
+        .filter((f) => f.endsWith('.rubric'))
+        .map((f) => f.slice(0, -7).replace(/~(.)/g, (_, c) => c.toUpperCase()))
+        .sort();
+    },
+    /** A document as `json`, `html`, `md`, `text`, `docx`, `odt` or `epub`. Null when there is none. */
+    async read(name, format = 'json') {
+      if (!(await there(name))) return null;
+      return use(name, (d) => {
+        const o = { page: d.doc.map('page').get('page'), vars: varsOf(d.doc) };
+        return format === 'json'
+          ? d.getJSON()
+          : format === 'html'
+            ? d.getHTML()
+            : format === 'md'
+              ? d.getMarkdown()
+              : format === 'text'
+                ? d.getText()
+                : { docx: toDocx, odt: toOdt, epub: toEpub }[format](d.getJSON({ changes: true }), o);
+      });
+    },
+    /** Makes a document what `content` says, in Markdown or Tiptap JSON, with as few edits as that takes.
+     *  With `suggest`, the difference waits for a review instead. */
+    write: (name, content, { as = 'API', suggest = false } = {}) =>
+      use(name, (d) => compare(d, content, { name: as, suggest })),
+    /** Adds Markdown at the end. */
+    append: (name, markdown) =>
+      use(name, (d) => {
+        d.run((x) => {
+          const last = x.at(x.state().blocks - 1);
+          const id = x.info(last).length || x.info(last).type ? x.after(last) : last;
+          x.select(id, 0);
+          x.markdown(markdown);
+        });
+      }),
+  };
+  const rest = async (q, r, url) => {
+    const say = (code, body = '', type = 'application/json') => {
+      r.writeHead(code, { 'content-type': type });
+      r.end(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body));
+    };
+    const name = decodeURIComponent(url.pathname.slice('/api/documents'.length + 1));
+    if (name && !/^[\w-]{1,80}$/.test(name)) return say(400, { error: 'A name has letters, digits, _ and - only' });
+    const may = await allow(q, name);
+    if (!may) return say(403, { error: 'Not allowed' });
+    if (!name) return q.method === 'GET' ? say(200, { documents: await self.list() }) : say(405);
+    if (q.method === 'GET') {
+      const f = url.searchParams.get('format') ?? 'json';
+      if (!Object.hasOwn(TYPES, f)) return say(400, { error: 'format is one of ' + Object.keys(TYPES).join(', ') });
+      const body = await self.read(name, f);
+      return body === null ? say(404, { error: 'There is no such document' }) : say(200, body, TYPES[f]);
+    }
+    if (may === 'read') return say(403, { error: 'Not allowed' });
+    if (q.method === 'DELETE') return (await self.remove(name), say(204));
+    if (q.method !== 'PUT' && q.method !== 'POST') return say(405);
+    const parts = [];
+    let n = 0;
+    for await (const c of q) {
+      parts.push(c);
+      if ((n += c.length) > 32e6) return say(413, { error: 'Too large' });
+    }
+    let content = Buffer.concat(parts).toString();
+    const type = q.headers['content-type'] ?? '';
+    if (/html/.test(type)) return say(415, { error: 'Send Markdown or Tiptap JSON' });
+    try {
+      if (/json/.test(type)) content = JSON.parse(content);
+      if (q.method === 'POST') {
+        if (typeof content !== 'string') return say(415, { error: 'Send Markdown' });
+        await self.append(name, content);
+      } else {
+        const o = { suggest: url.searchParams.has('suggest'), as: url.searchParams.get('as') ?? undefined };
+        return say(200, { changed: await self.write(name, content, o) });
+      }
+    } catch (e) {
+      if (e instanceof SyntaxError) return say(400, { error: e.message });
+      throw e;
+    }
+    say(200, {});
+  };
+
   const web = http.createServer(async (q, r) => {
     try {
+      const url = new URL(q.url, 'http://x');
+      if (api && /^\/api\/documents(\/|$)/.test(url.pathname)) return await rest(q, r, url);
       await page(q, r);
     } catch (e) {
       console.error(e);
@@ -162,7 +305,7 @@ export async function serve({ port = 8787, host = '127.0.0.1', dir = './docs', a
   }, 30000);
   await new Promise((ok, no) => web.once('error', no).listen(port, host, ok));
 
-  return {
+  return Object.assign(self, {
     port: web.address().port,
     /** Deletes a document, also for the people who have it open. */
     async remove(name) {
@@ -188,8 +331,18 @@ export async function serve({ port = 8787, host = '127.0.0.1', dir = './docs', a
       wss.close();
       await new Promise((ok) => web.close(ok));
     },
-  };
+  });
 }
+const varsOf = (doc) => Object.fromEntries([...doc.map('v:')].map(([k, x]) => [k.slice(2), x]));
+const TYPES = {
+  json: 'application/json',
+  html: 'text/html; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+  text: 'text/plain; charset=utf-8',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  odt: 'application/vnd.oasis.opendocument.text',
+  epub: 'application/epub+zip',
+};
 const hello = (q, r) => {
   r.writeHead(200, { 'content-type': 'text/plain' });
   r.end('rubric\n');
@@ -295,6 +448,7 @@ if (process.argv[1] && (await fs.realpath(process.argv[1])) === fileURLToPath(im
     port: +(process.argv[2] ?? 8787),
     dir,
     allow: local,
+    api: true,
     page: app({ url, key, model, remove: (name) => s.remove(name) }),
   }).catch((e) => {
     console.error(

@@ -1,4 +1,4 @@
-import { loadEngine, Editor, Doc, TYPES, INKS, table } from './rubric.js';
+import { loadEngine, Editor, Doc, painted, TYPES, INKS, FONTS, table } from './rubric.js';
 import { comments, columns, math } from './extras.js';
 import { Store, b64, un64, local as store } from './store.js';
 import { live as net } from './live.js';
@@ -9,6 +9,22 @@ import { branches, critic, living, mirror, team, teammate } from './recipes.js';
 import { EMOJI } from './emoji.js';
 import { race, JOBS } from './race.js';
 import { choice } from './choice.js';
+import {
+  atomsOf,
+  board,
+  charts,
+  diagrams,
+  lock,
+  media,
+  notes,
+  pagebreak,
+  player,
+  ruby,
+  setAtom,
+  variables,
+} from './blocks.js';
+import { pages, print } from './pages.js';
+import { PAPER, setup } from './docx.js';
 import { guide, GUIDE_AUTHOR, GUIDE_TIME } from './guide.js';
 
 const $ = (s) => document.querySelector(s);
@@ -151,6 +167,16 @@ const people = {
   },
 };
 let byAuthor = new Map();
+/** Who each author is. The side of an author that only suggests is the same person. */
+const signers = (doc) => {
+  const m = doc.map('u:');
+  for (const [k, main] of doc.map('s:')) {
+    const id = +k.slice(2);
+    if (mine.has(main)) mine.add(id);
+    if (m.has('u:' + main) && !m.has('u:' + id)) m.set('u:' + id, m.get('u:' + main));
+  }
+  return m;
+};
 /** Models sign as `ai` or `ai:their name`. */
 const isAI = (u) => typeof u === 'string' && /^(ai|claude)(:|$)/.test(u);
 const nameAI = (u) => u.split(':').slice(1).join(':').slice(0, 40) || 'AI';
@@ -337,11 +363,19 @@ const katex = () => {
   );
 };
 
-const dress = () => [
-  comments({ me: people.id }),
-  columns(),
+const mermaid = () => import('https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.esm.min.mjs');
+/** What the editor can do on top of the library. A copy that is only printed needs less. */
+const dress = (paper) => [
+  ...(paper ? [] : [comments({ me: people.id }), columns(), completion({ model: () => ai }), pages()]),
+  notes({ edit: (n, e) => footnote(e, n) }),
+  variables(),
+  ruby(),
+  pagebreak(),
+  media(),
+  charts(),
+  diagrams(mermaid),
+  board(),
   math(katex),
-  completion({ model: () => ai }),
   {
     embeds: { speed, race: raceBlock, run: (data) => runBlock(data), ...living(() => ai).embeds },
     atoms: {
@@ -381,6 +415,7 @@ const make = (el, doc, cls) => {
   e.tip = 'Press / for blocks';
   if (cls) el.classList.add(cls);
   e.color = (id) => who(id).color;
+  e.printing = () => dress(true);
   e.on('select', () => ui());
   e.on('change', () => changed(e));
   e.on('timed', (t) => {
@@ -405,6 +440,7 @@ const make = (el, doc, cls) => {
   e.on('atom', (a) => {
     act = e;
     formula(e, a);
+    objects(e, a);
   });
   // The document itself says which person each of its authors is.
   const off = e.on('ops', () => {
@@ -465,7 +501,8 @@ const open = async (id, content) => {
       doc.apply(kept);
     } catch {}
   ed = act = make($('#main'), doc, cls);
-  if (content) ed.setContent(content);
+  if (typeof content === 'function') content(ed);
+  else if (content) ed.setContent(content);
   const mineToo = id !== GUIDE && id !== BOOK && id !== DOCS;
   ed.on('save', () => {
     if (mineToo && ed.doc.state().versions) keeper.note(id, titleOf());
@@ -603,7 +640,7 @@ const pop = (icon, label, items) =>
     ic(icon),
   );
 const inks = ['No colour', 'Red', 'Blue', 'Green', 'Purple', 'Brown', 'Grey'];
-const colorB = pop('color', 'Colour and size', () => [
+const colorB = pop('color', 'Color, size and font', () => [
   ...inks.map((n, i) => [i ? h('i', { className: 'ink rb-ink' + i }, 'A') : 'x', n, () => act.exec('set', 'color', i)]),
   null,
   ...[
@@ -612,6 +649,12 @@ const colorB = pop('color', 'Colour and size', () => [
     ['Large', 2],
     ['Largest', 3],
   ].map(([n, i]) => ['text', n, () => act.exec('set', 'size', i)]),
+  null,
+  ...FONTS.map(([n, css], i) => [
+    h('i', { className: 'ink', style: `font-family:${css};font-weight:500` }, 'Aa'),
+    i ? n : 'Default font',
+    () => act.exec('set', 'font', i),
+  ]),
   null,
   ['text', 'Superscript', () => act.exec('toggle', 'script', 1)],
   ['text', 'Subscript', () => act.exec('toggle', 'script', 2)],
@@ -695,29 +738,27 @@ const paper = h('input', {
   },
 });
 $('#tools').append(paper);
-/** Opens a file from the reader's computer as a new page. */
+/** What a file holds, as content for an editor. */
+const contentOf = async (f) => {
+  const x = f.name.split('.').pop().toLowerCase();
+  if (x === 'docx') return (await import('./docx.js')).fromDocx(new Uint8Array(await f.arrayBuffer()));
+  const t = await f.text();
+  if (x === 'json') return JSON.parse(t);
+  if (x === 'txt')
+    return {
+      type: 'doc',
+      content: t.split(/\r?\n/).map((l) => ({ type: 'paragraph', content: l ? [{ type: 'text', text: l }] : [] })),
+    };
+  return /^html?$/.test(x) && !/^\s*</.test(t) ? '<p>' + t : t;
+};
+/** Opens a file from the reader's computer as a new page. Tracked changes of Word come in as suggestions. */
 const bringIn = async (f) => {
   try {
-    const x = f.name.split('.').pop().toLowerCase();
-    let c;
-    if (x === 'docx') c = await (await import('./docx.js')).fromDocx(new Uint8Array(await f.arrayBuffer()));
-    else {
-      const t = await f.text();
-      c =
-        x === 'json'
-          ? JSON.parse(t)
-          : x === 'txt'
-            ? {
-                type: 'doc',
-                content: t
-                  .split(/\r?\n/)
-                  .map((l) => ({ type: 'paragraph', content: l ? [{ type: 'text', text: l }] : [] })),
-              }
-            : t;
-      if (/^html?$/.test(x) && !/^\s*</.test(c)) c = '<p>' + c;
-    }
+    const c = await contentOf(f);
+    const { load } = await import('./compare.js');
     const t = performance.now();
-    await open(newId(), c);
+    await open(newId(), (e) => (typeof c === 'string' ? e.setContent(c) : load(e, c)));
+    review.look();
     toast(`Opened ${num(ed.state.words)} words in ${ms(performance.now() - t)}`);
   } catch (e) {
     toast(e.message ?? 'This file could not be read');
@@ -731,9 +772,17 @@ const download = async (kind) => {
       .trim()
       .slice(0, 60) || 'Untitled';
   let data;
-  if (kind === 'docx') {
-    const { toDocx } = await import('./docx.js');
-    data = new Blob([await toDocx(act.getJSON())]);
+  if (kind === 'docx' || kind === 'odt' || kind === 'epub') {
+    const m = await import(kind === 'docx' ? './docx.js' : './convert.js');
+    const f = { docx: m.toDocx, odt: m.toOdt, epub: m.toEpub }[kind];
+    const json = JSON.parse(JSON.stringify(act.getJSON({ changes: true })), (k, x) => {
+      if ((x?.type === 'insertion' || x?.type === 'deletion') && x.attrs) {
+        const u = x.attrs.author;
+        x.attrs.author = !u ? 'Author' : /^u_/.test(u) ? people.name(u) : u;
+      }
+      return x;
+    });
+    data = new Blob([await f(json, { page: act.pages.now, vars: act.variables.values, title: titleOf() })]);
   } else
     data =
       kind === 'md'
@@ -871,19 +920,64 @@ const acts = {
         ],
         [
           'check',
-          review.live ? 'Stop tracking changes' : 'Track changes',
-          () => (review.live ? review.close() : review.track()),
+          act.doc.suggesting ? 'Stop suggesting' : 'Suggest changes',
+          () => suggesting(act, !act.doc.suggesting),
         ],
         null,
-        ['save', 'Download for Word', () => download('docx')],
-        ['save', 'Download Markdown', () => download('md')],
-        ['save', 'Download HTML', () => download('html')],
-        ['save', 'Download Tiptap JSON', () => download('json')],
+        ['redo', 'Compare with a file', () => compareWith.click()],
+        null,
+        ['page', act.pages.on ? 'Leave page view' : 'Page view', () => act.pages.set({ on: !act.pages.on })],
+        ['page', 'Page setup', () => pageSetup()],
+        ['at', 'Fill in variables', () => fields()],
+        [
+          'check',
+          act.doc.info(0).locked ? 'Unlock the document' : 'Lock all but variables',
+          () => lock(act, !act.doc.info(0).locked),
+        ],
+        [
+          'text',
+          act.root.classList.contains('rb-marks') ? 'Hide spaces and line ends' : 'Show spaces and line ends',
+          () => showMarks(act),
+        ],
+        null,
+        [
+          'save',
+          'Print or save as PDF',
+          () => print(act).catch((e) => toast(e.message ?? 'Printing is not possible here')),
+        ],
+        ['save', 'Download', () => saveAs()],
         ['copy', 'Copy as Markdown', () => copy(act.getMarkdown(), 'Markdown')],
         ['copy', 'Copy as HTML', () => copy(act.getHTML(), 'HTML')],
       ].filter((x) => x !== undefined),
     );
   },
+};
+const saveAs = () =>
+  menu(acts.at, [
+    ['save', 'Word', () => download('docx'), '.docx'],
+    ['save', 'OpenDocument', () => download('odt'), '.odt'],
+    ['save', 'EPUB', () => download('epub'), '.epub'],
+    ['save', 'Markdown', () => download('md'), '.md'],
+    ['save', 'HTML', () => download('html'), '.html'],
+    ['save', 'Tiptap JSON', () => download('json'), '.json'],
+  ]);
+/** Dots for spaces and a sign at the end of every block. */
+const showMarks = (e) => {
+  const on = e.root.classList.toggle('rb-marks');
+  e.unmarked?.();
+  e.unmarked = null;
+  const set = painted('rb-space');
+  if (!on || !set) return set?.clear();
+  const draw = () => {
+    set.clear();
+    for (const v of e.shown)
+      for (const m of v.text?.matchAll(/[ \u00a0]+/g) ?? []) {
+        const r = e.rangeIn(v, m.index, m.index + m[0].length);
+        if (r) set.add(r);
+      }
+  };
+  draw();
+  e.unmarked = e.on('draw', draw);
 };
 acts.Menu = () =>
   menu(acts.at, [
@@ -909,6 +1003,14 @@ for (const k of ['Open', 'Docs', 'Versions', 'Branch', 'Authors', 'More', 'Menu'
       k,
     )),
   );
+const mode = choice(
+  { id: 'mode', 'aria-label': 'Mode', onchange: () => (suggesting(act, mode.value === 'suggest'), act.showCaret()) },
+  [
+    ['write', 'Editing'],
+    ['suggest', 'Suggesting'],
+  ],
+);
+$('#acts').append(mode);
 $('#logo').onclick = () => (page === GUIDE ? (ed.scroller.scrollTop = 0) : open(GUIDE));
 const copy = async (s, what) => {
   try {
@@ -933,7 +1035,10 @@ const ui = () => {
     if (t in names && t !== 'row') pick.value = t;
     pick.disabled = !(t in names) || t === 'row';
     tableB.setAttribute('aria-pressed', t === 'row');
-    colorB.setAttribute('aria-pressed', !!(act.doc.markAt('color') || act.doc.markAt('size')));
+    colorB.setAttribute(
+      'aria-pressed',
+      !!(act.doc.markAt('color') || act.doc.markAt('size') || act.doc.markAt('font')),
+    );
     undoB.disabled = !s.undos;
     redoB.disabled = !s.redos;
     undoB.style.opacity = s.undos ? 1 : 0.35;
@@ -941,6 +1046,7 @@ const ui = () => {
     act.root.querySelector('.at')?.classList.remove('at');
     if (['rule', 'image', 'embed'].includes(t) && s.empty && document.activeElement === act.root)
       act.views.get(s.focus)?.el.classList.add('at');
+    mode.value = act.doc.suggesting ? 'suggest' : 'write';
     suggest.look();
     bubble.look();
     $('#count').textContent = `${num(s.words)} words`;
@@ -962,7 +1068,8 @@ const changed = (e) => {
   }
   clearTimeout(byT);
   byT = setTimeout(() => {
-    byAuthor = ed.doc.map('u:');
+    byAuthor = signers(ed.doc);
+    adopt();
     if (ed.showAuthors) {
       for (const x of [ed, side])
         if (x) {
@@ -972,14 +1079,24 @@ const changed = (e) => {
         }
       legend();
     }
-    if (review.live) review.count();
+    review.look();
     thread.draw();
   }, 120);
 };
 let byT;
+/** What you wrote before the page was closed can still be undone. */
+const adopt = () => {
+  const l = ed.doc.have();
+  for (let i = 0; i < l.length; i += 2) {
+    const u = byAuthor.get('u:' + l[i]);
+    if (l[i + 1] && !isAI(u) && (mine.has(l[i]) || (u && u === people.id))) ed.doc.adopt(l[i]);
+  }
+  if (!ed.state.undos) ed.st = null;
+  ui();
+};
 const toc = () => {
   const box = $('#toc');
-  if (box.offsetParent === null) return;
+  if (!box?.offsetParent) return;
   const a = ed.doc.list('outline');
   const key =
     a.join() +
@@ -1112,6 +1229,31 @@ const blocks = [
     'math equation latex tex',
   ],
   ['rule', 'Divider', '---', (e) => e.exec('rule'), 'line hr'],
+  ['note', 'Footnote', '^[ ]', (e) => footnote(e, e.notes.add(' ')), 'footnote endnote reference'],
+  ['at', 'Variable', '{{ }}', () => variable(), 'field slot placeholder template'],
+  ['gauge', 'Chart', '', (e) => e.exec('chart'), 'bar line pie graph'],
+  ['redo', 'Diagram', '', (e) => e.exec('diagram'), 'mermaid flowchart sequence'],
+  ['pen', 'Whiteboard', '', (e) => e.exec('board'), 'draw sticky notes canvas'],
+  ['image', 'Video or audio', '', () => player1(), 'youtube vimeo twitch spotify embed media'],
+  ['page', 'Page break', '', (e) => e.exec('pagebreak'), 'paper'],
+  ...Object.entries({
+    a: 'a, b, c',
+    A: 'A, B, C',
+    i: 'i, ii, iii',
+    I: 'I, II, III',
+    '01': '01, 02, 03',
+    word: 'one, two',
+    symbol: '*, †, ‡',
+  }).map(([k, n]) => [
+    'number',
+    'List ' + n,
+    '',
+    (e) => {
+      if (e.state.type !== 5) e.exec('type', 'number');
+      e.exec('count', k);
+    },
+    'numbered roman letters',
+  ]),
   ['gauge', 'Speed meter', '', (e) => e.exec('embed', { kind: 'speed' }), ''],
 ];
 /** The menus that open while you type: `/` for blocks, `@` for people, `:` for emoji. */
@@ -1279,12 +1421,65 @@ document.addEventListener(
   true,
 );
 
+/** What stands beside a suggestion: who made it, and the two answers. */
+const decide = (c) => {
+  const p = who(act.authorAt(c.who));
+  const cut = (x) => (x.length > 28 ? x.slice(0, 27) + '…' : x).replace(/[\x1e\x1f]/g, ' ');
+  const does =
+    c.added && c.removed
+      ? 'replace “' + cut(c.removed) + '”'
+      : c.added
+        ? 'add'
+        : c.removed
+          ? 'delete “' + cut(c.removed) + '”'
+          : 'format';
+  const b = (label, keep) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        className: 'ask',
+        onmousedown: (e) => {
+          e.preventDefault();
+          act.run(
+            (d) => {
+              d.select(c.id, c.from, c.id, c.to);
+              d.review(keep);
+              d.select(c.id, Math.min(c.from, d.info(c.id).length));
+            },
+            { reveal: false },
+          );
+          ui();
+          review.look();
+        },
+      },
+      label,
+    );
+  return [
+    h('span', { className: 'by', style: 'color:' + p.color }, p.name + ': ' + does),
+    b('Accept', true),
+    b('Reject', false),
+  ];
+};
+const suggesting = (e, on) => {
+  e.doc.suggest(on);
+  if (on && people.id && !e.doc.map('u:').has('u:' + e.doc.side)) e.doc.put('u:' + e.doc.side, people.id);
+  byAuthor = signers(ed.doc);
+  e.changed();
+  ui();
+  review.look();
+};
+
 const coarse = matchMedia('(pointer: coarse)').matches;
 const bubble = {
   el: null,
   look() {
     if (this.busy) return;
     const s = act.state;
+    if (s.empty && s.suggested && act.past == null && document.activeElement === act.root && !act.composing) {
+      const c = act.doc.changeAt(s.focus, s.focusOffset);
+      if (c && !suggest.el) return this.show(decide(c));
+    }
     const on =
       !s.empty &&
       document.activeElement === act.root &&
@@ -1654,7 +1849,7 @@ const time = {
   open() {
     closeAll();
     review.close();
-    byAuthor = ed.doc.map('u:');
+    byAuthor = signers(ed.doc);
     const n = ed.doc.state().versions;
     if (n <= baseV) return toast('Write something first, then come back here');
     this.on = true;
@@ -1790,30 +1985,25 @@ const time = {
 // ── review ────────────────────────────────────────────────────────────────────────────────
 
 const review = {
-  live: false,
-  /** Marks every change from here on, until it is turned off. */
-  track() {
-    closeAll();
-    time.close();
-    this.close();
-    this.e = act;
-    this.live = true;
-    this.base = act.doc.state().versions;
-    act.doc.compare(this.base);
-    act.changed();
-    this.title = 'Tracking changes';
-    this.b = h('b');
-    this.i = -1;
-    this.bar();
-    this.count();
+  e: null,
+  /** Shows the bar while suggestions wait, and hides it when none do. */
+  look() {
+    if (this.base != null) return;
+    const e = act && !act.gone ? act : ed;
+    const wait = e.past == null && e.state.suggested ? e.doc.list('changes') : [];
+    if (!wait.length && !e.doc.suggesting) return this.e && this.close();
+    if (!this.e || this.e !== e) {
+      this.e = e;
+      this.i = -1;
+      this.title = 'Suggestions';
+      this.b = h('b');
+      this.bar();
+    }
+    this.list = wait;
+    this.i = Math.min(this.i, wait.length - 1);
+    this.say();
   },
-  count() {
-    this.list = this.e.doc.list('changes');
-    this.b.textContent = this.list.length
-      ? `Tracking changes: ${this.list.length} ${this.list.length === 1 ? 'block' : 'blocks'} changed`
-      : 'Tracking changes: new words turn blue, deleted ones stay in red';
-    for (const x of $('#review').querySelectorAll('button:not(.stop)')) x.disabled = !this.list.length;
-  },
+  /** Shows what changed since version `v`. */
   open(e, v, title) {
     this.close();
     this.e = e;
@@ -1837,21 +2027,27 @@ const review = {
       this.b,
       b('Previous', () => this.go(-1)),
       b('Next', () => this.go(1)),
-      b('Keep', () => this.one(true)),
-      b('Take back', () => this.one(false)),
-      b('Take all back', () => this.all(false)),
-      b('Keep all', () => this.all(true), 'main'),
-      ...(this.live ? [b('Stop tracking', () => this.close(), 'stop')] : []),
+      b('Accept', () => this.one(true)),
+      b('Reject', () => this.one(false)),
+      b('Reject all', () => this.all(false)),
+      b('Accept all', () => this.all(true), 'main'),
+      ...(this.base == null ? [] : [b('Close', () => this.close(), 'stop')]),
     );
     $('#review').hidden = false;
   },
   say() {
-    this.b.textContent = `${this.title}: ${this.i + 1} of ${this.list.length}`;
+    const n = this.list.length;
+    this.b.textContent = !n
+      ? 'Suggesting. Your changes wait for a review'
+      : this.i < 0
+        ? `${this.title} in ${n} ${n === 1 ? 'block' : 'blocks'}`
+        : `${this.title}: ${this.i + 1} of ${n}`;
+    for (const x of $('#review').querySelectorAll('button:not(.stop)')) x.disabled = !n;
   },
   go(n) {
     const l = this.list;
     if (!l.length) return;
-    this.i = (this.i + n + l.length) % l.length;
+    this.i = this.i < 0 && n < 0 ? l.length - 1 : (this.i + n + l.length) % l.length;
     const id = l[this.i];
     const { e } = this;
     e.doc.select(id, 0, id, e.doc.info(id).length);
@@ -1862,34 +2058,35 @@ const review = {
     this.say();
   },
   one(keep) {
-    if (this.live && this.i < 0) this.go(1);
+    if (this.i < 0) this.go(1);
     this.e.run((d) => d.review(keep), { focus: false, reveal: false });
     this.list = this.e.doc.list('changes');
     if (!this.list.length) {
-      if (this.live) return this.count();
       this.close();
+      this.look();
       return toast('All reviewed');
     }
     this.i = Math.min(this.i, this.list.length - 1) - 1;
     this.go(1);
   },
   all(keep) {
+    const { e, base } = this;
     // Formatting too, which the marks in the text do not show.
-    if (!keep) this.e.restore(this.base);
-    if (this.live) {
-      this.track();
-    } else this.close();
-    toast(keep ? 'Kept every change' : 'Took every change back');
+    if (base != null && !keep) e.restore(base);
+    else if (e.state.suggested) e.run((d) => d.settle(keep), { focus: false, reveal: false });
+    this.close();
+    this.look();
+    toast(keep ? 'Accepted every change' : 'Rejected every change');
   },
   close() {
-    this.live = false;
-    if (!this.e) return;
-    this.e.doc.compare(null);
-    const s = this.e.state;
-    this.e.doc.select(s.focus, s.focusOffset);
-    this.e.changed();
-    this.e = null;
+    const { e, base } = this;
+    this.e = this.base = null;
     $('#review').hidden = true;
+    if (!e || base == null) return;
+    e.doc.compare(null);
+    const s = e.state;
+    e.doc.select(s.focus, s.focusOffset);
+    e.changed();
   },
 };
 
@@ -2282,6 +2479,161 @@ const formula = (e, a) => {
     e.showCaret();
   });
 };
+/** Asks for the text of a footnote, or for the value of a variable. */
+const objects = (e, a) => {
+  const l = e.views.get(a.id)?.leaves.find((x) => x.n === a.el);
+  const s = l && e.doc.string(spanLink(e, a));
+  if (s?.startsWith('atom:note|')) footnote(e, { id: a.id, off: a.off, value: s.slice(10) });
+  if (s?.startsWith('atom:var|')) fillIn(e, s.slice(9).split('|')[0], a);
+};
+const footnote = (e, n) => {
+  if (!n) return;
+  e.run((d) => d.select(n.id, n.off, n.id, n.off + 1));
+  bubble.form('Text of the footnote', 'Save', n.value.trim(), (t) => {
+    bubble.hide();
+    if (t) e.notes.set(n, t);
+    else
+      e.run((d) => {
+        d.select(n.id, n.off, n.id, n.off + 1);
+        d.remove(true);
+      });
+    e.showCaret();
+  });
+};
+const variable = () =>
+  bubble.form('Name, or name: number, date, or a choice, b', 'Add', '', (t) => {
+    bubble.hide();
+    if (!t) return;
+    const [name, rule = ''] = t.split(/:\s*(.*)/s);
+    const type = /^(number|date|email|text)$/.test(rule) ? rule : rule ? 'choice' : 'text';
+    act.variables.add(name.trim(), { type, options: type === 'choice' ? rule.split(',').map((x) => x.trim()) : [] });
+    act.showCaret();
+  });
+const player1 = () =>
+  bubble.form('Address on YouTube, Vimeo, Twitch, Spotify, or of a file', 'Add', '', (url) => {
+    bubble.hide();
+    if (!url) return;
+    if (!player(url)) return toast('No player knows this address');
+    act.exec('embed', { kind: 'media', url });
+    act.showCaret();
+  });
+const fillIn = (e, name, a) => {
+  const v = e.variables;
+  const f = v.list().find((x) => x.name === name);
+  if (!f) return;
+  const now = String(v.values[name] ?? '');
+  if (f.type === 'choice') {
+    const n = e.views.get(a.id)?.leaves.find((x) => x.n === a.el)?.n ?? e.root;
+    return menu(n, [
+      ...f.options.map((o) => [o === now ? 'check' : 'text', o, () => v.set(name, o)]),
+      null,
+      ['x', 'Leave empty', () => v.set(name, '')],
+    ]);
+  }
+  e.run((d) => d.select(a.id, a.off, a.id, a.off + 1));
+  bubble.form(
+    `${name}${f.type === 'text' ? '' : f.type.startsWith('/') ? '' : ` (${f.type})`}`,
+    'Save everywhere',
+    now,
+    (t) => {
+      if (!v.set(name, t)) return toast(`This is not a valid ${f.type.startsWith('/') ? 'value' : f.type}`);
+      bubble.hide();
+      e.showCaret();
+    },
+  );
+};
+/** Paper, margins, header and footer. */
+const pageSetup = () => {
+  const e = act;
+  const p = setup(e.pages.now);
+  const set = (o) => e.pages.set({ on: true, ...o });
+  const text = (label, k, hint) =>
+    h(
+      'label',
+      {},
+      label,
+      h('input', { value: p[k], placeholder: hint, onchange: (x) => set({ [k]: x.target.value }) }),
+    );
+  const size = choice(
+    { 'aria-label': 'Paper', onchange: () => set({ size: size.value }) },
+    Object.keys(PAPER).map((k) => [k, k, k === p.size]),
+  );
+  const wide = choice({ 'aria-label': 'Orientation', onchange: () => set({ wide: wide.value === 'l' }) }, [
+    ['p', 'Portrait', !p.wide],
+    ['l', 'Landscape', p.wide],
+  ]);
+  const margin = choice({ 'aria-label': 'Margins', onchange: () => set({ margins: Array(4).fill(+margin.value) }) }, [
+    [25, 'Normal, 25 mm', p.margins[0] === 25],
+    [15, 'Narrow, 15 mm', p.margins[0] === 15],
+    [38, 'Wide, 38 mm', p.margins[0] === 38],
+  ]);
+  if (!e.pages.on) e.pages.set({ on: true });
+  const box = h(
+    'dialog',
+    { id: 'model', onclose: () => box.remove() },
+    h(
+      'form',
+      { method: 'dialog' },
+      h('h2', {}, 'Page setup'),
+      h('label', {}, 'Paper', size),
+      h('label', {}, 'Orientation', wide),
+      h('label', {}, 'Margins', margin),
+      text('Header', 'header', '{title}'),
+      text('Footer', 'footer', '{page} of {pages}'),
+      h('p', {}, '{page}, {pages}, {title} and {date} are filled in.'),
+      h('button', { className: 'go main' }, 'Done'),
+    ),
+  );
+  document.body.append(box);
+  box.showModal();
+};
+/** Shows the difference with a file as suggestions. */
+const compareWith = h('input', {
+  type: 'file',
+  accept: '.docx,.md,.markdown,.txt,.html,.htm,.json',
+  id: 'other',
+  hidden: true,
+  onchange: async () => {
+    const f = compareWith.files[0];
+    compareWith.value = '';
+    if (!f) return;
+    try {
+      const { compare } = await import('./compare.js');
+      const v = act.doc.state().versions;
+      const n = compare(act, await contentOf(f), { name: f.name });
+      net.flush(v);
+      byAuthor = signers(ed.doc);
+      review.look();
+      toast(n ? `${n} ${n === 1 ? 'block differs' : 'blocks differ'}` : 'There is no difference');
+    } catch (x) {
+      toast(x.message ?? 'This file could not be read');
+    }
+  },
+});
+$('#tools').append(compareWith);
+/** Opens the form of a template: every variable with its value. */
+const fields = () => {
+  const l = act.variables.list();
+  if (!l.length) return toast('Type /variable to add one');
+  menu(
+    acts.at,
+    l.map((f) => [
+      'at',
+      f.name,
+      () => {
+        const at = atomsOf(act.doc, 'var').find((x) => x.value.split('|')[0] === f.name);
+        act.doc.select(at.id, at.off);
+        act.st = null;
+        act.draw();
+        act.reveal(true);
+        act.draw();
+        const leaf = act.views.get(at.id)?.leaves.find((x) => x.n?.dataset?.name === f.name);
+        fillIn(act, f.name, { id: at.id, off: at.off, el: leaf?.n });
+      },
+      String(act.variables.values[f.name] ?? 'empty'),
+    ]),
+  );
+};
 const spanLink = (e, a) => {
   const { spans } = e.doc.describe(a.id);
   for (let i = 0, o = 0; i < spans.length; o += spans[i], i += 6) if (a.off < o + spans[i]) return spans[i + 2];
@@ -2351,12 +2703,14 @@ const writers = {
     this.show();
     if (e.gone) return;
     e.peer(w.name, null);
-    byAuthor = ed.doc.map('u:');
+    byAuthor = signers(ed.doc);
     if (e === ed) {
       net.flush(v);
       e.emit('save');
     }
-    if (e === act && !this.all.size && !review.live && e.doc.state().versions > v + 1) review.open(e, v, 'From AI');
+    if (e === act && !this.all.size && !e.doc.suggesting && e.doc.state().versions > v + 1)
+      review.open(e, v, 'From AI');
+    review.look();
     if (said && !w.stop.signal.aborted) answer(said);
   },
   show() {

@@ -227,7 +227,8 @@ await p.click('#mic');
 // files out and in
 for (const k of ['Word', 'Markdown', 'HTML', 'Tiptap JSON']) {
   await p.click('#act-more');
-  await p.click('text=Download ' + (k === 'Word' ? 'for Word' : k));
+  await p.click('.menu >> text=/^Download$/');
+  await p.click('.menu >> text=/^' + (k === 'Tiptap JSON' ? 'Tiptap JSON' : k) + '/');
   await p.waitForTimeout(150);
 }
 T(
@@ -263,7 +264,7 @@ T(
     (await p.locator('ins').count()) >= 2 &&
     (await p.locator('del').count()) >= 1,
 );
-await p.click('text=Take all back');
+await p.click('text=Reject all');
 T('AI undone', (await md(p)).includes('and several models') && !(await md(p)).includes('crimson'));
 // AI writes in three places while a person types in a fourth
 await p.click('#act-open');
@@ -319,7 +320,7 @@ T(
   await md(p),
 );
 T('to review', await p.locator('#review').isVisible());
-await p.click('text=Keep all');
+await p.click('text=Accept all');
 await s2.bringToFront();
 const pg = await J(p, () => rubric.page);
 await J(s2, (x) => rubric.open(x), pg);
@@ -411,7 +412,7 @@ T(
   await J(p, () => JSON.stringify(rubric.editor.comments.list())),
 );
 await p.click('#answer >> text=Close');
-await p.click('text=Take all back');
+await p.click('text=Reject all');
 await p.waitForTimeout(100);
 T(
   'agent taken back',
@@ -456,22 +457,29 @@ await p.waitForTimeout(400);
 const half = await md(p);
 await p.waitForTimeout(500);
 T('stops', half === (await md(p)) && /person\n\n#/.test(half), half.slice(-80));
-if (await p.locator('#review').isVisible()) await p.click('text=Take all back');
-// track changes
-await p.click('#act-more');
-await p.click('text=Track changes');
+if (await p.locator('#review').isVisible()) await p.click('text=Reject all');
+// suggestions
+await p.click('#mode');
+await p.click('.choices >> text=Suggesting');
 await J(p, () => rubric.editor.focus('end'));
-await type(p, ' tracked');
+await type(p, ' offered');
 await p.waitForTimeout(300);
 T(
-  'tracked',
-  (await p.locator('ins').count()) > 0 && /1 block changed/.test(await p.locator('#review').textContent()),
+  'suggested',
+  (await p.locator('ins').count()) > 0 && /in 1 block/.test(await p.locator('#review').textContent()),
   await p.locator('#review').textContent(),
 );
-await p.click('text=Take all back');
-await p.waitForTimeout(150);
-T('tracked undone', !(await md(p)).includes('tracked'));
-await p.click('text=Stop tracking');
+T('says who', /You: add/.test(await p.locator('.bubble').textContent()), await p.locator('.bubble').textContent());
+await p.click('.bubble >> text=Reject');
+T('suggestion refused', !(await md(p)).includes('offered') && (await p.locator('ins').count()) === 0);
+await type(p, ' offered');
+await p.waitForTimeout(200);
+await p.click('#review >> text=Accept all');
+T('suggestion accepted', (await md(p)).includes('offered') && (await p.locator('ins').count()) === 0);
+await p.click('#mode');
+await p.click('.choices >> text=Editing');
+await type(p, ' plain');
+T('writes again', (await p.locator('ins').count()) === 0 && (await p.locator('#review').isHidden()));
 // delete a page for everyone
 await p.click('#act-open');
 await p.click('text=Delete this page');

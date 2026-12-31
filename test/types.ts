@@ -6,6 +6,10 @@ import { columns, comments, math } from 'rubric-editor/extras';
 import { useRubric } from 'rubric-editor/react';
 import { branches, credits, critic, mirror, teammate, team } from 'rubric-editor/recipes';
 import { serve } from 'rubric-editor/server';
+import { board, charts, notes as footnotes, variables } from 'rubric-editor/blocks';
+import { compare } from 'rubric-editor/compare';
+import { toEpub, toOdt } from 'rubric-editor/convert';
+import { pages, print } from 'rubric-editor/pages';
 import { sync } from 'rubric-editor/sync';
 
 export async function use(element: HTMLElement) {
@@ -40,9 +44,22 @@ export async function use(element: HTMLElement) {
   teammate(gpt, editor, { name: '@ai' })();
   credits(editor).map((c) => c.who.length + c.characters);
   editor.setContent(await fromDocx(await toDocx(editor.getJSON())));
+  editor.doc.suggest();
+  editor
+    .use(pages())
+    .use(footnotes({ edit: (n) => n.value }))
+    .use(variables())
+    .use(charts())
+    .use(board());
+  compare(editor, '# Other', { name: 'v2' }).toFixed();
+  await print(editor);
+  (await toEpub(editor.getJSON({ changes: true }), { title: 'A book' })).length +
+    (await toOdt(editor.getJSON())).length;
   sync(editor, 'ws://localhost:8787/plan', { name: 'Ana' })();
   const server = await serve({ allow: async (request, name) => (request.headers.origin === name ? 'read' : false) });
   await server.remove('plan');
+  (await server.read('plan', 'md'))?.trim();
+  await server.write('plan', '# Hi', { suggest: true });
   new Doc(engine).apply(editor.doc.since());
   const [ref] = useRubric({ content: '' });
   // @ts-expect-error there is no such mark

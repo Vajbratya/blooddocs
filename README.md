@@ -5,12 +5,16 @@
   </picture>
 </p>
 
-<p align="center"><b>The AI-native rich text editor.</b></p>
+<p align="center">
+  <b>The AI-native rich text editor, written in <a href="https://blood-lang.org">Blood</a>.</b><br>
+  A CRDT engine in 252 KB of WebAssembly that makes all of War and Peace bold in 7 ms. Tiptap takes 7.5 s.
+</p>
 
 <p align="center">
   <a href="https://github.com/Vajbratya/rubric/actions/workflows/test.yml"><img src="https://github.com/Vajbratya/rubric/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/Vajbratya/rubric/releases"><img src="https://img.shields.io/github/v/release/Vajbratya/rubric?color=d3160c&label=release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d3160c" alt="MIT license"></a>
+  <a href="core"><img src="https://img.shields.io/badge/engine-Blood-d3160c" alt="Engine written in Blood"></a>
   <a href="types"><img src="https://img.shields.io/badge/types-included-d3160c" alt="TypeScript types included"></a>
   <a href="https://x.com/nparadise0001"><img src="https://img.shields.io/badge/follow-%40nparadise0001-171314?logo=x" alt="Follow @nparadise0001"></a>
 </p>
@@ -31,10 +35,12 @@
 - **Model agnostic.** OpenAI-compatible APIs, Anthropic, the Vercel AI SDK, Ollama, vLLM, llama.cpp, or any function that returns text.
 - **Fast at any length.** 0.4 ms per keystroke, at 100 words or at 562,490.
 - **Real-time collaboration.** CRDT sync over any transport. A WebSocket server is included.
-- **History.** Undo per author, versions, branches, merge, and review with accept and reject.
+- **Suggestions.** Tracked changes from people and models, with accept and reject. Kept in Word files.
+- **History.** Undo that survives a reload, versions, branches, merge and document comparison.
 - **Attribution.** Every character knows its author, a person or a model.
-- **Import and export.** Tiptap JSON, HTML, Markdown and Word.
-- **Batteries included.** Tables, toggles, callouts, code, math, mentions, comments, embeds, drag and drop.
+- **Pages.** Paper sizes, headers, footers, footnotes, print and PDF.
+- **Import and export.** Word, OpenDocument, EPUB, PDF, Markdown, HTML and Tiptap JSON.
+- **Batteries included.** Tables, comments, charts, diagrams, whiteboards, variables, math, mentions, media, code, toggles.
 - **Framework support.** React, Vue, Svelte, web component, Node. No runtime dependencies in the browser.
 
 ## Installation
@@ -92,6 +98,35 @@ A model edits through tools that run inside the engine, under its own author id.
 | [`living`](docs/README.md#living) | Blocks that answer a question from the document |
 | [`teammate`](docs/README.md#teammate) | An agent that responds to `@ai` in the text |
 
+## Compared with Tiptap
+
+Everything below is in this repository under the MIT license. The last column is what the [Tiptap documentation](https://tiptap.dev/docs/editor/extensions/overview) lists for each feature, as of December 2026.
+
+| | Rubric | Tiptap |
+| --- | :---: | --- |
+| AI agents that edit the document | ✓ | Paid add-on |
+| Tracked changes | ✓ | Paid add-on |
+| Compare documents | ✓ | Paid add-on |
+| Comments | ✓ | Start plan |
+| Version history | ✓ Every edit | Start plan, snapshots |
+| Word import and export | ✓ | Start plan |
+| PDF, OpenDocument and EPUB export | ✓ | Start plan |
+| Paste from Word, Excel and Google Docs | ✓ | Team plan |
+| Pages, headers and footers | ✓ | Pilot program |
+| Footnotes | ✓ | Pilot program |
+| Variables and templates | ✓ | Pilot program |
+| Locked content | ✓ | Pilot program |
+| Charts and diagrams | ✓ | Pilot program |
+| Whiteboard | ✓ | Pilot program |
+| List number formats | ✓ | Pilot program |
+| Real-time collaboration | ✓ | ✓ Open source |
+| Several models writing at once | ✓ | |
+| Branch and merge | ✓ | |
+| Who wrote each character | ✓ | |
+| Make War and Peace bold | 7.2 ms | 7.5 s |
+
+Tiptap has a hosted cloud, a larger ecosystem and years of production use. Rubric reads and writes Tiptap JSON, so documents move in both directions.
+
 ## Benchmarks
 
 <picture>
@@ -129,7 +164,7 @@ Reproduce with `node bench/editors.mjs 1000`.
 
 | | |
 | --- | --- |
-| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 222 KB WebAssembly module |
+| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 252 KB WebAssembly module |
 | **View** | Renders only the blocks near the viewport. Input goes through native `beforeinput` and IME events |
 | **Storage** | One append-only log. Undo, versions, branches, review, attribution and sync all read from it |
 | **AI** | Models are authors. Their edits merge like those of any collaborator |

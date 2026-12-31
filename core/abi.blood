@@ -42,7 +42,8 @@ pub fn r_sel(h: u64, mut out: [u32]) -> u32 {
         out[13] = d.chars.to_u32()
         out[14] = d.words.to_u32()
         out[15] = kind_of(d, d.fb)
-        16
+        out[16] = if d.sugs { 1 } else { 0 }
+        17
     } ?? 0
 }
 
@@ -118,10 +119,15 @@ pub fn drop_in(mut d: Doc, move f: Frag) {
     erase(mut d)
     let b = d.fb
     let t = f.a[0] & 0xff
+    let shy = shut(d, b)
+    if bars(d, true) {
+        done(mut d)
+        return
+    }
     let here = kind_of(d, b)
     let empty = d.blks[b].vlen == 0
-    let lead = here != T_CODE && here != T_ROW && (empty && !atomic(t) && !atomic(here) || t == T_PARA && !atomic(here))
-    if here == T_CODE || here == T_ROW {
+    let lead = !shy && here != T_CODE && here != T_ROW && (empty && !atomic(t) && !atomic(here) || t == T_PARA && !atomic(here))
+    if !shy && (here == T_CODE || here == T_ROW) {
         // A mark that makes a line a list item only means that at the start of a line.
         let c = d.text[slot_at(d, d.fb, d.fo)]
         for i in 1..f.t.len() {
@@ -289,7 +295,8 @@ pub fn r_info(h: u64, b: u32, mut out: [u32]) -> u32 {
         out[5] = if d.blks[b].up { 1 } else { 0 }
         out[6] = d.blks[b].a[4]
         out[7] = if d.blks[b].fold { 1 } else { 0 }
-        8
+        out[8] = d.blks[b].a[5]
+        9
     } ?? 0
 }
 
@@ -416,6 +423,33 @@ pub fn r_base(h: u64, v: u32) {
     }
 }
 
+/// Writes as the suggesting author `gid` from here on, or as oneself again when it is 0.
+/// Returns 1 the first time, when that author still has to say so in the map.
+@export("r_suggest")
+pub fn r_suggest(h: u64, gid: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        if suggest(mut d, gid) { 1 } else { 0 }
+    } ?? 0
+}
+
+/// Makes what author `gid` did before this copy was opened undoable here.
+@export("r_adopt")
+pub fn r_adopt(h: u64, gid: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        adopt(mut d, gid)
+        0
+    }
+}
+
+/// Lets this copy change locked blocks (1), or not (0).
+@export("r_open")
+pub fn r_open(h: u64, on: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.open = on == 1
+        0
+    }
+}
+
 @export("r_review")
 pub fn r_review(h: u64, yes: u32) {
     let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
@@ -428,6 +462,14 @@ pub fn r_review(h: u64, yes: u32) {
 pub fn r_changes(h: u64, mut out: [u32]) -> u32 {
     let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
     let r = changes(d, mut out)
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+@export("r_heights")
+pub fn r_heights(h: u64, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = heights(d, mut out)
     let _ = std.hot.try_box_put(h, move d)
     r
 }

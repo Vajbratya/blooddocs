@@ -144,8 +144,28 @@ const hex = (c) => {
         .toUpperCase()
     : '';
 };
-/** `picture(src)` turns an image address into `{bytes, type, width, height}`, or null. */
-export async function toDocx(json, { picture = dataPicture } = {}) {
+/** Paper sizes in points. */
+export const PAPER = { A3: [842, 1191], A4: [595, 842], A5: [420, 595], Letter: [612, 792], Legal: [612, 1008] };
+/** A page setup with everything filled in. Margins are in millimetres: top, right, bottom, left. */
+export const setup = (p) => ({ size: 'A4', wide: false, margins: [25, 25, 25, 25], header: '', footer: '', ...p });
+/** The text an object in a line reads as. `vars` are the values of the document's variables. */
+export const says = (n, vars) => {
+  const { kind, value = '' } = n.attrs ?? {};
+  if (n.type === 'mention') return '@' + (n.attrs?.label ?? n.attrs?.id);
+  if (n.type === 'inlineMath') return n.attrs?.latex ?? '';
+  if (kind === 'var') return String(vars?.[value.split('|')[0]] ?? '') || `[${value.split('|')[0]}]`;
+  if (kind === 'ruby') return value.split('|')[0] + ' (' + (value.split('|')[1] ?? '') + ')';
+  return kind === 'note' ? '' : value;
+};
+
+/** `picture(src)` turns an image address into `{bytes, type, width, height}`, or null. `page` is the page
+ *  setup, and `vars` has the values of variables. Changes that wait for a review stay changes in Word when
+ *  the JSON has them, as from `getJSON({ changes: true })`. */
+export async function toDocx(json, { picture = dataPicture, page, vars, now = new Date() } = {}) {
+  const paper = setup(page);
+  const notes = [];
+  let changes = 0;
+  const when = now.toISOString().slice(0, 19) + 'Z';
   const rels = [];
   const media = [];
   const nums = [];
@@ -159,16 +179,16 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
   const run = (n) => {
     const m = Object.fromEntries((n.marks ?? []).map((x) => [x.type, x.attrs ?? {}]));
     if (n.type === 'hardBreak') return '<w:r><w:br/></w:r>';
-    const text =
-      n.type === 'mention'
-        ? '@' + (n.attrs?.label ?? n.attrs?.id)
-        : n.type === 'inlineMath'
-          ? n.attrs?.latex
-          : (n.text ?? '');
+    if (n.type === 'atom' && n.attrs?.kind === 'note') {
+      notes.push(n.attrs.value ?? '');
+      return `<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="${notes.length + 1}"/></w:r>`;
+    }
+    const text = n.text ?? says(n, vars);
     const st = m.textStyle ?? {};
     const em = parseFloat(st.fontSize);
     const p = [
       m.code ? '<w:rStyle w:val="CodeChar"/>' : m.link ? '<w:rStyle w:val="Hyperlink"/>' : '',
+      st.fontFamily ? `<w:rFonts w:ascii="${face(st.fontFamily)}" w:hAnsi="${face(st.fontFamily)}"/>` : '',
       m.bold ? '<w:b/>' : '',
       m.italic || n.type === 'inlineMath' ? '<w:i/>' : '',
       m.strike ? '<w:strike/>' : '',
@@ -181,9 +201,20 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
     const r = `<w:r>${p ? `<w:rPr>${p}</w:rPr>` : ''}${text
       .split(/([\n\t])/)
       .map((t) =>
-        t === '\n' ? '<w:br/>' : t === '\t' ? '<w:tab/>' : t ? `<w:t xml:space="preserve">${esc(t)}</w:t>` : '',
+        t === '\n'
+          ? '<w:br/>'
+          : t === '\t'
+            ? '<w:tab/>'
+            : t
+              ? `<w:${m.deletion ? 'delText' : 't'} xml:space="preserve">${esc(t)}</w:${m.deletion ? 'delText' : 't'}>`
+              : '',
       )
       .join('')}</w:r>`;
+    const by = m.insertion ?? m.deletion;
+    if (by) {
+      const tag = m.deletion ? 'w:del' : 'w:ins';
+      return `<${tag} w:id="${++changes}" w:author="${esc(by.author || 'Unknown')}" w:date="${when}">${r}</${tag}>`;
+    }
     return m.link ? `<w:hyperlink r:id="${rel('hyperlink', m.link.href ?? '', true)}">${r}</w:hyperlink>` : r;
   };
   const inline = (n) => (n.content ?? []).map(run).join('');
@@ -256,7 +287,7 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
         const level = o.num ? (o.level ?? 0) + 1 : 0;
         let num = 1;
         if (n.type === 'orderedList') {
-          nums.push(1);
+          nums.push(FORMS[n.attrs?.type] ?? 'decimal');
           num = nums.length + 1;
         }
         let out = '';
@@ -312,19 +343,36 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
     return n.content ? blocks(n.content, o) : '';
   };
   const body = await blocks(json.content);
+  const [pw, ph] = paper.wide ? [...PAPER[paper.size]].reverse() : PAPER[paper.size];
+  // The header and the footer are files of their own. `{page}` and `{pages}` are fields.
+  const ends = ['header', 'footer'].filter((k) => paper[k]).map((k) => [k, rel(k, k + '1.xml')]);
+  const end = (k) =>
+    HEAD +
+    `<w:${k === 'header' ? 'hdr' : 'ftr'} ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${paper[k]
+      .split(/(\{pages?\})/)
+      .map((t) =>
+        /^\{pages?\}$/.test(t)
+          ? `<w:fldSimple w:instr="${t === '{page}' ? 'PAGE' : 'NUMPAGES'}"><w:r><w:t>1</w:t></w:r></w:fldSimple>`
+          : t
+            ? `<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`
+            : '',
+      )
+      .join('')}</w:p></w:${k === 'header' ? 'hdr' : 'ftr'}>`;
+  if (notes.length) rel('footnotes', 'footnotes.xml');
   const lvl = (fmt, text) =>
     Array.from(
       { length: 9 },
       (_, i) =>
         `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text.replace('N', i + 1)}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${(i + 1) * 360}" w:hanging="360"/></w:pPr></w:lvl>`,
     ).join('');
+  const forms = [...new Set(['decimal', ...nums])];
   const style = (id, name, p, r, based = 'Normal') =>
     `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="${based}"/><w:qFormat/><w:pPr>${p}</w:pPr><w:rPr>${r}</w:rPr></w:style>`;
   return zip([
     [
       '[Content_Types].xml',
       HEAD +
-        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>`,
+        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>${ends.map(([k]) => `<Override PartName="/word/${k}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}+xml"/>`).join('')}${notes.length ? '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' : ''}</Types>`,
     ],
     [
       '_rels/.rels',
@@ -334,7 +382,7 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
     [
       'word/document.xml',
       HEAD +
-        `<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+        `<w:document ${NS}><w:body>${body}<w:sectPr>${ends.map(([k, id]) => `<w:${k}Reference w:type="default" r:id="${id}"/>`).join('')}<w:pgSz w:w="${pw * 20}" w:h="${ph * 20}"${paper.wide ? ' w:orient="landscape"' : ''}/><w:pgMar ${['top', 'right', 'bottom', 'left'].map((k, i) => `w:${k}="${Math.round(paper.margins[i] * 56.7)}"`).join(' ')} w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`,
     ],
     [
       'word/_rels/document.xml.rels',
@@ -344,16 +392,39 @@ export async function toDocx(json, { picture = dataPicture } = {}) {
     [
       'word/styles.xml',
       HEAD +
-        `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${[1, 2, 3].map((i) => style('Heading' + i, 'heading ' + i, `<w:keepNext/><w:spacing w:before="${[360, 280, 220][i - 1]}" w:after="80"/><w:outlineLvl w:val="${i - 1}"/>`, `<w:b/><w:sz w:val="${[40, 30, 25][i - 1]}"/>`)).join('')}${style('Quote', 'Quote', '<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="AAAAAA"/></w:pBdr><w:ind w:left="300"/>', '')}${style('Code', 'Code', '<w:shd w:val="clear" w:color="auto" w:fill="F3F3F3"/><w:spacing w:after="0"/>', '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/>')}<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr></w:style><w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:tblPr><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="AAAAAA"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`,
+        `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>${[1, 2, 3].map((i) => style('Heading' + i, 'heading ' + i, `<w:keepNext/><w:spacing w:before="${[360, 280, 220][i - 1]}" w:after="80"/><w:outlineLvl w:val="${i - 1}"/>`, `<w:b/><w:sz w:val="${[40, 30, 25][i - 1]}"/>`)).join('')}${style('Quote', 'Quote', '<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="AAAAAA"/></w:pBdr><w:ind w:left="300"/>', '')}${style('Code', 'Code', '<w:shd w:val="clear" w:color="auto" w:fill="F3F3F3"/><w:spacing w:after="0"/>', '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/>')}<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr></w:style><w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>${style('FootnoteText', 'footnote text', '<w:spacing w:after="0"/>', '<w:sz w:val="18"/>')}<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/><w:pPr><w:spacing w:after="0"/></w:pPr><w:tblPr><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="AAAAAA"/>`).join('')}</w:tblBorders><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`,
     ],
     [
       'word/numbering.xml',
       HEAD +
-        `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0">${lvl('bullet', '•')}</w:abstractNum><w:abstractNum w:abstractNumId="1">${lvl('decimal', '%N.')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${nums.map((_, i) => `<w:num w:numId="${i + 2}"><w:abstractNumId w:val="1"/>${Array.from({ length: 9 }, (_, l) => `<w:lvlOverride w:ilvl="${l}"><w:startOverride w:val="1"/></w:lvlOverride>`).join('')}</w:num>`).join('')}</w:numbering>`,
+        `<w:numbering ${NS}><w:abstractNum w:abstractNumId="0">${lvl('bullet', '•')}</w:abstractNum>${forms.map((f, i) => `<w:abstractNum w:abstractNumId="${i + 1}">${lvl(f, '%N.')}</w:abstractNum>`).join('')}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${nums.map((f, i) => `<w:num w:numId="${i + 2}"><w:abstractNumId w:val="${forms.indexOf(f) + 1}"/>${Array.from({ length: 9 }, (_, l) => `<w:lvlOverride w:ilvl="${l}"><w:startOverride w:val="1"/></w:lvlOverride>`).join('')}</w:num>`).join('')}</w:numbering>`,
     ],
+    ...ends.map(([k]) => [`word/${k}1.xml`, end(k)]),
+    ...(notes.length
+      ? [
+          [
+            'word/footnotes.xml',
+            HEAD +
+              `<w:footnotes ${NS}><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>${notes.map((t, i) => `<w:footnote w:id="${i + 2}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> ${esc(t)}</w:t></w:r></w:p></w:footnote>`).join('')}</w:footnotes>`,
+          ],
+        ]
+      : []),
     ...media,
   ]);
 }
+const FORMS = {
+  '01': 'decimalZero',
+  a: 'lowerLetter',
+  A: 'upperLetter',
+  i: 'lowerRoman',
+  I: 'upperRoman',
+  word: 'cardinalText',
+  symbol: 'chicago',
+};
+const face = (css) => {
+  const f = css.split(',')[0].replace(/['"]/g, '').trim();
+  return esc(/^(ui-|system)/.test(f) ? 'Arial' : f);
+};
 const bold = (list) =>
   (list ?? []).map((n) =>
     n.type === 'text'
@@ -362,13 +433,27 @@ const bold = (list) =>
         ? { ...n, content: bold(n.content) }
         : n,
   );
+/** The size of a PNG, GIF or JPEG, from its first bytes. */
+const sizeOf = (b) => {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length > 24 && v.getUint32(0) === 0x89504e47) return { width: v.getUint32(16), height: v.getUint32(20) };
+  if (b.length > 10 && v.getUint32(0) === 0x47494638)
+    return { width: v.getUint16(6, true), height: v.getUint16(8, true) };
+  for (let i = 2; i + 9 < b.length && b[0] === 0xff && b[1] === 0xd8 && b[i] === 0xff;) {
+    if (b[i + 1] >= 0xc0 && b[i + 1] <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(b[i + 1]))
+      return { width: v.getUint16(i + 7), height: v.getUint16(i + 5) };
+    i += 2 + v.getUint16(i + 2);
+  }
+  return null;
+};
 /** Reads `data:` pictures and anything `fetch` can reach. */
 export async function dataPicture(src) {
   const r = await fetch(src);
   const b = await r.blob();
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  const size = ['image/png', 'image/jpeg', 'image/gif'].includes(b.type) && sizeOf(bytes);
+  if (size) return { bytes, type: b.type, ...size };
   const m = await createImageBitmap(b);
-  if (['image/png', 'image/jpeg', 'image/gif'].includes(b.type))
-    return { bytes: new Uint8Array(await b.arrayBuffer()), type: b.type, width: m.width, height: m.height };
   const c = document.createElement('canvas');
   c.width = m.width;
   c.height = m.height;
@@ -379,7 +464,8 @@ export async function dataPicture(src) {
 
 // ── in ────────────────────────────────────────────────────────────────────────────────────
 
-/** Reads the text, headings, lists, tables, links, pictures and marks of a .docx. */
+/** Reads the text, headings, lists, tables, links, pictures, footnotes and marks of a .docx. Tracked changes
+ *  come in as `insertion` and `deletion` marks, which `load` of `compare.js` turns into suggestions. */
 export async function fromDocx(bytes) {
   const files = await unzip(bytes);
   const xml = async (n) => {
@@ -443,14 +529,28 @@ export async function fromDocx(bytes) {
     }
     return pictures.get(id);
   };
-  const runs = async (p, link, out) => {
+  const footnotes = new Map(
+    kids((await xml('word/footnotes.xml'))?.documentElement, 'footnote').map((f) => [
+      val(f, 'id'),
+      [...f.getElementsByTagNameNS(W, 't')]
+        .map((t) => t.textContent)
+        .join('')
+        .trim(),
+    ]),
+  );
+  const runs = async (p, link, out, change) => {
     for (const x of kids(p)) {
       const n = x.localName;
+      if (n === 'ins' || n === 'del') {
+        const type = n === 'ins' ? 'insertion' : 'deletion';
+        await runs(x, link, out, { type, attrs: { author: val(x, 'author') ?? '' } });
+        continue;
+      }
       if (n === 'hyperlink') {
         const id = x.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
-        await runs(x, rels.get(id) ?? link, out);
-      } else if (n === 'ins' || n === 'smartTag' || n === 'sdt' || n === 'sdtContent' || n === 'fldSimple')
-        await runs(x, link, out);
+        await runs(x, rels.get(id) ?? link, out, change);
+      } else if (n === 'smartTag' || n === 'sdt' || n === 'sdtContent' || n === 'fldSimple')
+        await runs(x, link, out, change);
       else if (n === 'oMath' || n === 'oMathPara') {
         const t = x.textContent;
         if (t) out.push({ type: 'text', text: t });
@@ -465,12 +565,15 @@ export async function fromDocx(bytes) {
           }
         };
         const marks = [];
+        if (change) marks.push(change);
         if (link) marks.push({ type: 'link', attrs: { href: link } });
         const color = val(get('color'));
         const st = {};
         if (color && /^[0-9a-f]{6}$/i.test(color) && color !== '000000' && !link) st.color = '#' + color.toLowerCase();
         const sz = +val(one(pr, 'sz'));
         if (sz && (sz >= 26 || sz <= 18)) st.fontSize = +(sz / 22).toFixed(2) + 'em';
+        const ff = one(pr, 'rFonts');
+        if (ff && val(ff, 'ascii')) st.fontFamily = val(ff, 'ascii');
         if (Object.keys(st).length) marks.push({ type: 'textStyle', attrs: st });
         if (yes(get('b'))) marks.push({ type: 'bold' });
         if (yes(get('i'))) marks.push({ type: 'italic' });
@@ -487,7 +590,10 @@ export async function fromDocx(bytes) {
         };
         for (const c of kids(x)) {
           const k = c.localName;
-          if (k === 't') {
+          if (k === 'footnoteReference') {
+            const t = footnotes.get(val(c, 'id'));
+            if (t) out.push({ type: 'atom', attrs: { kind: 'note', value: t } });
+          } else if (k === 't' || k === 'delText') {
             if (c.textContent) say(c.textContent);
           } else if (k === 'tab') say('\t');
           else if ((k === 'br' && val(c, 'type') !== 'page') || k === 'cr') out.push({ type: 'hardBreak' });
@@ -562,6 +668,8 @@ export async function fromDocx(bytes) {
           lists.pop();
         while (lists.length < level + 1) {
           const l = { type, content: [] };
+          const form = type === 'orderedList' && Object.keys(FORMS).find((k) => FORMS[k] === nums.get(id)[level]);
+          if (form) l.attrs = { type: form };
           Object.defineProperty(l, 'id', { value: id });
           const up = lists[lists.length - 1];
           if (up) {

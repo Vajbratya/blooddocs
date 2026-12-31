@@ -1,11 +1,14 @@
 // The server on its own: who gets in, what a broken or hostile client can do, and what is on disk.
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { createHmac } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { serve } from '../server.js';
-import { Doc } from '../web/rubric.js';
+import { Desk, Doc } from '../web/rubric.js';
+import { sync } from '../web/sync.js';
 
 let ok = 0;
 let bad = 0;
@@ -160,5 +163,72 @@ T(
 await s.close();
 console.error = quiet;
 fs.rmSync(dir, { recursive: true, force: true });
+// Documents over HTTP, and a webhook
+{
+  const heard = [];
+  const ear = http
+    .createServer(async (q, r) => {
+      let body = '';
+      for await (const c of q) body += c;
+      heard.push([q.headers['x-rubric-signature'], body]);
+      r.end();
+    })
+    .listen(0);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rubric-api-'));
+  const s = await serve({
+    port: 0,
+    dir,
+    api: true,
+    webhook: { url: 'http://127.0.0.1:' + ear.address().port, secret: 'quiet' },
+    allow: (q) =>
+      q.headers.authorization === 'Bearer look'
+        ? 'read'
+        : q.headers.authorization === 'Bearer write' || q.url.endsWith('?key=write'),
+  });
+  const ask = (at, o = {}, who = 'write') =>
+    fetch(`http://127.0.0.1:${s.port}/api/documents${at}`, {
+      ...o,
+      headers: { authorization: 'Bearer ' + who, ...o.headers },
+    });
+  T('nobody else', (await ask('/plan', {}, 'x')).status === 403);
+  T('none yet', (await ask('/plan')).status === 404);
+  const put = (body, q = '', type = 'text/markdown') =>
+    ask('/plan' + q, { method: 'PUT', body, headers: { 'content-type': type } });
+  T('written', (await put('# Plan\n\nOne two three')).status === 200);
+  const live = new Desk({ engine });
+  const stop = sync(live, `ws://127.0.0.1:${s.port}/plan?key=write`, { name: 'Ana' });
+  await until(() => live.getText().includes('One two'));
+  T('read as Markdown', (await (await ask('/plan?format=md', {}, 'look')).text()).trim() === '# Plan\n\nOne two three');
+  T('readers cannot write', (await ask('/plan', { method: 'PUT', body: 'x' }, 'look')).status === 403);
+  await put('# Plan\n\nOne **2** three');
+  await ask('/plan', { method: 'POST', body: '- last' });
+  T(
+    'changed in place',
+    (await s.read('plan', 'md')).trim() === '# Plan\n\nOne **2** three\n\n- last',
+    await s.read('plan', 'md'),
+  );
+  T('HTML', (await s.read('plan', 'html')).includes('<strong>2</strong>'));
+  T('whoever has it open sees it', await until(() => live.getText().includes('last')), live.getText());
+  T('suggested', (await (await put('# Plan\n\nOne **2** four\n\n- last', '?suggest&as=Bot')).json()).changed === 1);
+  T('JSON', (await (await ask('/plan')).json()).type === 'doc');
+  const word = new Uint8Array(await (await ask('/plan?format=docx')).arrayBuffer());
+  T('Word', word[0] === 0x50 && word[1] === 0x4b);
+  T('bad JSON', (await put('{', '', 'application/json')).status === 400);
+  T('bad name', (await ask('/..%2Fx')).status === 400 && (await ask('/plan?format=exe')).status === 400);
+  T('listed', (await (await ask('')).json()).documents.join() === 'plan');
+  for (let i = 0; i < 40 && !heard.length; i++) await new Promise((r) => setTimeout(r, 50));
+  const [sign, body] = heard[0] ?? [];
+  T(
+    'webhook',
+    JSON.parse(body ?? '{}').name === 'plan' &&
+      sign === 'sha256=' + createHmac('sha256', 'quiet').update(body).digest('hex'),
+    String(sign),
+  );
+  stop?.();
+  T('deleted', (await ask('/plan', { method: 'DELETE' })).status === 204 && (await ask('/plan')).status === 404);
+  await s.close();
+  ear.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 console.log('server ok', ok, 'bad', bad);
 process.exit(bad ? 1 : 0);

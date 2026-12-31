@@ -1,6 +1,6 @@
 {
   "name": "rubric-editor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A rich text editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
   "type": "module",
   "license": "MIT",
@@ -55,6 +55,22 @@
     "./recipes": {
       "types": "./types/recipes.d.ts",
       "default": "./web/recipes.js"
+    },
+    "./blocks": {
+      "types": "./types/blocks.d.ts",
+      "default": "./web/blocks.js"
+    },
+    "./pages": {
+      "types": "./types/pages.d.ts",
+      "default": "./web/pages.js"
+    },
+    "./compare": {
+      "types": "./types/compare.d.ts",
+      "default": "./web/compare.js"
+    },
+    "./convert": {
+      "types": "./types/convert.d.ts",
+      "default": "./web/convert.js"
     }
   },
   "bin": {

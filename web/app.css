@@ -470,6 +470,14 @@ svg.ic {
   place-items: center;
   border-radius: 6px;
 }
+.bubble .by {
+  padding: 0 6px 0 10px;
+  font-weight: 600;
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bubble button:hover {
   background: var(--wash);
 }
@@ -827,7 +835,7 @@ footer #saved {
   overflow: auto;
   position: relative;
 }
-@media (max-width: 1420px) {
+@media (max-width: 1580px) {
   header {
     grid-template-columns: auto minmax(0, 1fr);
     padding-bottom: 4px;

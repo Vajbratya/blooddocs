@@ -118,13 +118,13 @@ pub fn prose_run(t: [u16], p0: u64, e: u64, web: bool) -> u64 {
     let h: u16 = if web { 0x68 } else { 0x5c }
     while p + 16 <= e {
         let v = std.simd.u16x16.load_slice(t, p)
-        let m = ((v == 0x5c) | (v == 0x60) | (v == 0x2a) | (v == 0x5f) | (v == 0x7e) | (v == 0x3d) | (v == 0x3c) | (v == 0x24) | (v == 0x5b) | (v == h)).bitmask()
+        let m = ((v == 0x5c) | (v == 0x60) | (v == 0x2a) | (v == 0x5f) | (v == 0x7e) | (v == 0x3d) | (v == 0x3c) | (v == 0x24) | (v == 0x5b) | (v == 0x5e) | (v == 0x7b) | (v == h)).bitmask()
         if m != 0 { return p + m.trailing_zeros().to_u64() }
         p += 16
     }
     while p < e {
         let c = t[p]
-        if c == 0x5c || c == 0x60 || c == 0x2a || c == 0x5f || c == 0x7e || c == 0x3d || c == 0x3c || c == 0x24 || c == 0x5b || c == h { break }
+        if c == 0x5c || c == 0x60 || c == 0x2a || c == 0x5f || c == 0x7e || c == 0x3d || c == 0x3c || c == 0x24 || c == 0x5b || c == 0x5e || c == 0x7b || c == h { break }
         p += 1
     }
     p

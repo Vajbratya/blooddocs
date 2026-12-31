@@ -113,6 +113,20 @@ fn vv_of(d: Doc) -> Vec<u32> {
     v
 }
 
+/// Turns suggesting on or off for a copy.
+fn flip_side(mut d: Doc) {
+    if d.me != 0 {
+        let _ = suggest(mut d, 0)
+        return
+    }
+    let g = d.clients[0].gid + 1000
+    if suggest(mut d, g) {
+        let k = add_str(mut d, if g < 1020 { b"s:x" } else if g < 1030 { b"s:y" } else { b"s:z" })
+        let v = add_str(mut d, b"true")
+        put_meta(mut d, k, v)
+    }
+}
+
 fn sync(mut to: Doc, mut from: Doc) -> u32 {
     let v = vv_of(to)
     encode_vv(mut from, v)
@@ -127,6 +141,20 @@ fn act(mut d: Doc, mut r: Dice) {
     let ao = r.roll(d.blks[a].vlen + 1)
     let bo = r.roll(d.blks[b].vlen + 1)
     let k = r.roll(20)
+    if r.roll(14) == 0 {
+        flip_side(mut d)
+        return
+    }
+    if r.roll(60) == 0 {
+        select(mut d, a, 0, a, 0)
+        set(mut d, A_LOCK, r.roll(2), 0)
+        return
+    }
+    if d.sugs && r.roll(9) == 0 {
+        select(mut d, a, ao, b, bo)
+        review(mut d, r.roll(2) == 0)
+        return
+    }
     if k < 11 { select(mut d, a, ao, a, ao) } else { select(mut d, a, ao, b, bo) }
     if k < 6 {
         let w: Vec<u16> = []
@@ -150,10 +178,13 @@ fn print(d: Doc) -> str {
         let b = blk_row(d, r)
         let v = d.blks[b]
         let a = v.a
-        s.push("[${a[0]},${a[1]},${a[2]},${a[4]}]")
+        s.push("[${a[0]},${a[1]},${a[2]},${a[4]},${a[5]},${pending(d, v.m)}]")
         for x in v.runs {
+            let w = pending(d, x)
+            if w == 2 { for p in x.slot..x.slot + x.len { s.push("-${d.text[p]}") } }
             if !x.shown() { continue }
             for p in x.slot..x.slot + x.len {
+                if w == 1 { s.push("+") }
                 let y = d.styles[x.st].val
                 let c = d.text[p]
                 s.push("$c:${y[0]}${y[1]}${y[2]}${y[3]}${y[4]}${y[5]}${y[6]}${y[7]}${y[8]}${y[11]} ")
@@ -394,4 +425,116 @@ test "formulas and money" {
     load(mut d, "Area $$x^2$$ costs $$5 or $$10")
     assert dump(mut d, 0) == "Area $$x^2$$ costs $$5 or $$10"
     assert dump(mut d, 1) == "<p>Area <span data-atom=\"atom:math|x^2\">$$x^2$$</span> costs $$5 or $$10</p>"
+}
+
+test "a suggestion waits until someone decides" {
+    let a = Doc.create(1)
+    let b = Doc.create(2)
+    typed(mut a, "one two three")
+    assert sync(mut b, mut a) == 0
+    flip_side(mut b)
+    select(mut b, 0, 4, 0, 7)
+    b.now = 100
+    typed(mut b, "2")
+    assert dump(mut b, 0) == "one 2 three"
+    let out: Vec<u32> = Vec.filled(100, 0)
+    assert changes(b, mut out) == 1
+    assert sync(mut a, mut b) == 0
+    assert changes(a, mut out) == 1
+    assert print(a) == print(b)
+    // Accepted, taken back, and refused.
+    select(mut a, 0, 0, 0, 11)
+    review(mut a, true)
+    assert dump(mut a, 0) == "one 2 three"
+    assert changes(a, mut out) == 0
+    assert undo(mut a, 0)
+    assert changes(a, mut out) == 1
+    assert undo(mut a, 1)
+    assert changes(a, mut out) == 0
+    assert undo(mut a, 0)
+    select(mut a, 0, 0, 0, 11)
+    review(mut a, false)
+    assert dump(mut a, 0) == "one two three"
+    assert changes(a, mut out) == 0
+    assert undo(mut a, 0)
+    assert dump(mut a, 0) == "one 2 three"
+    assert changes(a, mut out) == 1
+    // Whoever suggested it can take it back without asking.
+    let _ = suggest(mut b, 1002)
+    assert undo(mut b, 0)
+    assert dump(mut b, 0) == "one two three"
+    assert changes(b, mut out) == 0
+}
+
+test "suggested marks and kinds of block" {
+    let a = Doc.create(1)
+    typed(mut a, "one two")
+    flip_side(mut a)
+    select(mut a, 0, 0, 0, 3)
+    mark(mut a, 0, 1)
+    set(mut a, 0, 2, 0)
+    let out: Vec<u32> = Vec.filled(100, 0)
+    assert changes(a, mut out) == 1
+    assert dump(mut a, 2) == "## **one** two"
+    select(mut a, 0, 0, 0, 7)
+    review(mut a, false)
+    assert dump(mut a, 2) == "one two"
+    assert changes(a, mut out) == 0
+}
+
+test "a locked block stays as it is" {
+    let d = Doc.create(1)
+    load(mut d, "# Title\n\nlocked\n\nfree")
+    let l = blk_row(d, 1)
+    let f = blk_row(d, 2)
+    select(mut d, l, 0, l, 0)
+    set(mut d, A_LOCK, 1, 0)
+    typed(mut d, "x")
+    enter(mut d)
+    remove(mut d, true)
+    assert dump(mut d, 2) == "# Title\n\nlocked\n\nfree"
+    select(mut d, f, 0, f, 0)
+    remove(mut d, true)
+    assert dump(mut d, 2) == "# Title\n\nlocked\n\nfree"
+    select(mut d, 0, 2, f, 2)
+    typed(mut d, "y")
+    assert dump(mut d, 2).contains("locked")
+    select(mut d, l, 1, l, 3)
+    mark(mut d, 0, 1)
+    load(mut d, "# no")
+    assert dump(mut d, 2).contains("\n\nlocked")
+    select(mut d, l, 0, l, 0)
+    set(mut d, A_LOCK, 0, 0)
+    typed(mut d, "un")
+    assert dump(mut d, 2).contains("unlocked")
+}
+
+test "undo goes on after the document was closed" {
+    let a = Doc.create(1)
+    typed(mut a, "one")
+    a.now = 100
+    enter(mut a)
+    a.now = 200
+    typed(mut a, "two")
+    let b = Doc.create(2)
+    assert sync(mut b, mut a) == 0
+    assert !undo(mut b, 0)
+    adopt(mut b, 1)
+    assert undo(mut b, 0)
+    assert dump(mut b, 0) == "one\n"
+    assert undo(mut b, 0)
+    assert dump(mut b, 0) == "one"
+    assert undo(mut b, 1)
+    assert undo(mut b, 1)
+    assert dump(mut b, 0) == "one\ntwo"
+    assert sync(mut a, mut b) == 0
+    assert dump(mut a, 0) == "one\ntwo"
+}
+
+test "footnotes and variables in Markdown" {
+    let d = Doc.create(7)
+    let s = "One^[a note] for {{client|text}} by {not} ^2"
+    load(mut d, s)
+    assert dump(mut d, 2) == s
+    assert dump(mut d, 0) == "One (a note) for client by {not} ^2"
 }
