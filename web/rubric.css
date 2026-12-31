@@ -1,0 +1,620 @@
+/** The look of Rubric's blocks. Every colour is a variable, so set your own on `.rubric`. Titles use
+ *  Grenze Gotisch and text uses Hanken Grotesk when your page loads them. */
+:where(.rubric) {
+  --bg: light-dark(#ffffff, #171314);
+  --ink: light-dark(#17120f, #f3eeec);
+  --dim: light-dark(#6d6563, #a89f9d);
+  --line: light-dark(#dedadc, #3a3335);
+  --wash: light-dark(#f4f2f4, #221d1f);
+  --red: light-dark(#d5180f, #ff5b4d);
+  --blue: light-dark(#1d49c9, #86a5ff);
+  --gold: light-dark(#ffd94f, #8a6a00);
+  --onred: light-dark(#ffffff, #1b0503);
+  --title: 'Grenze Gotisch', 'UnifrakturCook', fantasy;
+  --text: 'Hanken Grotesk', system-ui, sans-serif;
+  color: var(--ink);
+}
+:where(.rubric, .rubric *) {
+  box-sizing: border-box;
+  min-width: 0;
+}
+:where(.rubric) button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.rubric [hidden] {
+  display: none !important;
+}
+
+/* the page */
+.rubric {
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.rb-page {
+  max-width: 748px;
+  margin: 0 auto;
+  padding: 44px 54px 40vh;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  caret-color: var(--red);
+  font: 400 17px/1.6 var(--text);
+  tab-size: 2;
+}
+@media (max-width: 760px) {
+  .rb-page {
+    padding: 26px 22px 45vh;
+  }
+}
+.rb-page ::selection {
+  background: color-mix(in srgb, var(--gold) 62%, transparent);
+  color: inherit;
+}
+.rb {
+  position: relative;
+  margin: 0;
+  padding: 6px 0;
+  contain: layout style;
+}
+.rb-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  height: 0;
+}
+.rb-heading1 {
+  font: 600 clamp(48px, 8vw, 78px)/0.92 var(--title);
+  color: var(--red);
+  padding: 10px 0 18px;
+  text-wrap: balance;
+}
+.rb-heading2 {
+  font: 750 27px/1.22 var(--text);
+  letter-spacing: -0.012em;
+  padding: 28px 0 6px;
+  text-wrap: balance;
+}
+.rb-heading3 {
+  font: 700 20px/1.3 var(--text);
+  padding: 20px 0 4px;
+}
+.rb-heading1 strong,
+.rb-heading2 strong,
+.rb-heading3 strong {
+  font-weight: inherit;
+}
+.book .rb-heading2 {
+  font: 600 44px/1 var(--title);
+  padding: 46px 0 8px;
+}
+.book .rb-heading3 + .rb-paragraph::first-letter,
+.guide .rb-heading1 + .rb-paragraph::first-letter {
+  float: left;
+  font: 600 82px/0.74 var(--title);
+  color: var(--red);
+  padding: 7px 9px 0 0;
+}
+.book .rb-heading3 + .rb-paragraph,
+.guide .rb-heading1 + .rb-paragraph {
+  min-height: 88px;
+}
+.rb-bullet,
+.rb-number,
+.rb-todo {
+  padding: 3px 0 3px calc(28px + var(--in, 0) * 26px);
+}
+.rb-paragraph[style*='--in'],
+.rb-quote[style*='--in'] {
+  margin-left: calc(var(--in) * 26px);
+}
+.rb-bullet::before,
+.rb-number::before {
+  position: absolute;
+  left: calc(var(--in, 0) * 26px);
+  color: var(--red);
+  font-weight: 700;
+  user-select: none;
+}
+.rb-bullet::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  margin: 10px 0 0 7px;
+}
+.rb-bullet[style*='--in']::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.6px var(--red);
+}
+.rb-number::before {
+  content: attr(data-n) '.';
+  min-width: 20px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rb-check {
+  position: absolute;
+  left: calc(var(--in, 0) * 26px);
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  border: 1.8px solid var(--dim);
+  border-radius: 4px;
+}
+.rb-check::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+}
+.rb-on .rb-check {
+  background: var(--red);
+  border-color: var(--red);
+}
+.rb-on .rb-check::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 1px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--onred);
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(42deg);
+}
+.rb-todo.rb-on .rb-in {
+  color: var(--dim);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.rb-quote {
+  padding: 4px 0 4px 40px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+.rb-quote.rb-first::before {
+  content: '\201C';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  font: 600 84px/0.8 var(--title);
+  color: var(--red);
+}
+.rb-callout {
+  background: var(--wash) padding-box;
+  padding: 14px 18px 14px 54px;
+  border: solid transparent;
+  border-width: 0;
+}
+.rb-callout.rb-first {
+  border-top-width: 10px;
+}
+.rb-callout.rb-last {
+  border-bottom-width: 10px;
+}
+.rb-callout.rb-first::before {
+  content: '\261E\FE0E';
+  position: absolute;
+  left: 16px;
+  top: 8px;
+  font:
+    27px/1.3 'Segoe UI Symbol',
+    'Noto Sans Symbols 2',
+    'DejaVu Sans',
+    sans-serif;
+  color: var(--red);
+}
+.rb-toggle {
+  padding: 4px 0 4px calc(28px + var(--in, 0) * 26px);
+  font-weight: 600;
+}
+.rb-twist {
+  position: absolute;
+  left: calc(var(--in, 0) * 26px);
+  top: 6px;
+  width: 24px;
+  height: 24px;
+  color: var(--red);
+}
+.rb-twist::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  border: solid transparent;
+  border-width: 6px 0 6px 9px;
+  border-left-color: currentColor;
+  transition: transform 0.12s;
+}
+.rb-twist[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+.rb-heading1[style*='--in'],
+.rb-heading2[style*='--in'],
+.rb-heading3[style*='--in'],
+.rb-callout[style*='--in'],
+.rb-code[style*='--in'],
+.rb-row[style*='--in'],
+.rb-embed[style*='--in'],
+.rb-image[style*='--in'] {
+  margin-left: calc(var(--in) * 26px);
+}
+.rb-ink1,
+.ink.rb-ink1 {
+  color: var(--red);
+}
+.rb-ink2 {
+  color: var(--blue);
+}
+.rb-ink3 {
+  color: light-dark(#0b7a53, #5fd3a4);
+}
+.rb-ink4 {
+  color: light-dark(#8a35b5, #d79bf0);
+}
+.rb-ink5 {
+  color: light-dark(#a35a00, #f2b05e);
+}
+.rb-ink6 {
+  color: var(--dim);
+}
+.rb-atom {
+  display: inline;
+  white-space: nowrap;
+}
+.rb-atom-mention {
+  color: var(--blue);
+  font-weight: 600;
+}
+.rb-atom-math {
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+.rb-atom-math:hover {
+  background: var(--wash);
+}
+.rb .rb-atom a,
+.rb a:has(.rb-atom) {
+  text-decoration: none;
+}
+.rb-math {
+  display: grid;
+  gap: 6px;
+  padding: 6px 0;
+  text-align: center;
+  white-space: normal;
+}
+.rb-math textarea {
+  font: 500 15px/1.5 var(--text);
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  text-align: center;
+  resize: none;
+  field-sizing: content;
+  width: 100%;
+}
+.rb-math textarea:hover,
+.rb-math textarea:focus {
+  background: var(--wash);
+  color: var(--ink);
+}
+.rb-code {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: var(--text);
+}
+.rb-code code {
+  display: block;
+  background: var(--wash);
+  padding: 15px 18px;
+  font: 500 15px/1.6 var(--text);
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  margin: 4px 0;
+}
+.rb-lang {
+  position: absolute;
+  right: 12px;
+  top: 14px;
+  font-size: 13px;
+  color: var(--dim);
+  user-select: none;
+  z-index: 1;
+}
+.rb-rule {
+  padding: 14px 0;
+}
+.rb-rule hr {
+  border: 0;
+  height: 13px;
+  margin: 0;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 6px / calc(50% - 16px) 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 100% 6px / calc(50% - 16px) 1px no-repeat;
+}
+.rb-rule::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4px);
+  top: 16px;
+  width: 8px;
+  height: 8px;
+  background: var(--red);
+  transform: rotate(45deg);
+}
+.rb-row {
+  display: grid;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.rb-row.rb-first {
+  padding-top: 6px;
+}
+.rb-row.rb-first:not(.rb-plain) {
+  font-weight: 700;
+  border-bottom: 2px solid var(--ink);
+}
+.rb-tall {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.rb-ln {
+  position: relative;
+}
+.rb-lbullet,
+.rb-lnumber,
+.rb-ltodo,
+.rb-ldone {
+  padding-left: 24px;
+}
+.rb-lbullet::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.rb-lnumber::before {
+  content: attr(data-n) '.';
+  position: absolute;
+  left: 0;
+  min-width: 18px;
+  text-align: right;
+  color: var(--red);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rb-ln .rb-check {
+  left: 0;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+}
+.rb-ldone {
+  color: var(--dim);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.rb-ldone .rb-check {
+  background: var(--red);
+  border-color: var(--red);
+}
+.rb-ldone .rb-check::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 5px;
+  height: 9px;
+  border: solid var(--onred);
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(42deg);
+}
+.rb-lheading3 {
+  font-weight: 700;
+  font-size: 17.5px;
+}
+.rb-lquote {
+  padding-left: 14px;
+  color: var(--dim);
+}
+.rb-row.rb-last {
+  border-bottom: 10px solid transparent;
+  background: linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat padding-box;
+}
+.rb-cell {
+  padding: 8px 14px 8px 0;
+  min-height: 40px;
+}
+.rb-image img {
+  display: block;
+  max-width: 100%;
+  border-radius: 4px;
+  margin: 4px auto;
+}
+figure.rb {
+  margin: 0;
+}
+.rb a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.rb p code,
+.rb > code,
+.rb code {
+  font: inherit;
+}
+.rb:not(.rb-code) code {
+  background: var(--wash);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-weight: 550;
+}
+.rb mark {
+  background: color-mix(in srgb, var(--gold) 70%, transparent);
+  color: inherit;
+  padding: 1px 0;
+}
+.rb mark[data-color='2'] {
+  background: color-mix(in srgb, var(--red) 24%, transparent);
+}
+.rb mark[data-color='3'] {
+  background: color-mix(in srgb, var(--blue) 24%, transparent);
+}
+.rb sup,
+.rb sub {
+  line-height: 0;
+}
+.rb ins {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--blue) 11%, transparent);
+}
+.rb del {
+  color: var(--red);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  user-select: none;
+}
+.rb-new::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  background: var(--blue);
+}
+.rb-by {
+  color: var(--by);
+}
+.rb[data-ph]::after {
+  content: attr(data-ph);
+  position: absolute;
+  left: 0;
+  top: 6px;
+  color: var(--dim);
+  opacity: 0.7;
+  pointer-events: none;
+  font-weight: 400;
+}
+.rb-heading1[data-ph]::after {
+  top: 10px;
+}
+.rb-heading2[data-ph]::after {
+  top: 28px;
+}
+.rb-heading3[data-ph]::after {
+  top: 20px;
+}
+.rb-image.at,
+.rb-rule.at,
+.rb-embed.at {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.past .rb-page {
+  caret-color: transparent;
+}
+::highlight(rb-t1) {
+  color: var(--red);
+}
+::highlight(rb-t2) {
+  color: var(--blue);
+}
+::highlight(rb-t3) {
+  color: var(--dim);
+}
+::highlight(rb-t4) {
+  color: var(--blue);
+}
+::highlight(rb-t5) {
+  color: light-dark(#7a4a00, #ffd38a);
+}
+::highlight(rb-note) {
+  background: color-mix(in srgb, var(--gold) 38%, transparent);
+  text-decoration: underline 2px var(--gold);
+}
+::highlight(rb-note-on) {
+  background: color-mix(in srgb, var(--gold) 85%, transparent);
+}
+::highlight(rb-hit) {
+  background: color-mix(in srgb, var(--gold) 75%, transparent);
+}
+::highlight(rb-hit-on) {
+  background: var(--red);
+  color: var(--onred);
+}
+.rb-peer {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  background: var(--by);
+}
+.rb-peer span {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  background: var(--by);
+  color: var(--bg);
+  font: 650 13px/1.3 var(--text);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.rb[data-ghost]::after {
+  content: attr(data-ghost);
+  position: static;
+  color: var(--dim);
+  opacity: 0.8;
+  pointer-events: none;
+  font-weight: inherit;
+}
+.rb-living {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  white-space: normal;
+}
+.rb-living input {
+  font: 650 17px/1.4 var(--text);
+  color: var(--red);
+  background: none;
+  border: 0;
+  padding: 0;
+  width: 100%;
+}
+.rb-living p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rb-living button {
+  color: var(--dim);
+  font-size: 14px;
+  text-decoration: underline;
+}

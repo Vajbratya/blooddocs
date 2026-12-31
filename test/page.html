@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset=utf-8><title>t</title>
+<style>body{margin:0}#e{height:100vh;overflow:auto;position:relative}.rb-page{max-width:640px;margin:0 auto;padding:40px 20px;outline:none;white-space:pre-wrap;font:17px/1.6 sans-serif}.rb{margin:0;padding:6px 0}h1.rb{font-size:34px;line-height:1.15;padding:14px 0}h2.rb{font-size:25px}.rb-row{display:grid;grid-template-columns:repeat(var(--cols),1fr)}.rb-cell{border:1px solid #ccc;padding:4px}.rb-over{position:absolute;inset:0;pointer-events:none}figure.rb{margin:0}.rb-row{position:relative}.rb-tall{position:relative;z-index:1;background:#fff}.rb-ln{position:relative}.rb-lbullet,.rb-lnumber,.rb-ltodo,.rb-ldone{padding-left:24px}.rb-ln .rb-check{position:absolute;left:0;top:4px;width:16px;height:16px}[hidden]{display:none!important}.rb-toggle{padding-left:26px}.rb-twist{position:absolute;left:0;top:8px;width:20px;height:20px}</style>
+<div id=e></div><script type=module>
+import {loadEngine,Editor,Doc} from '/web/rubric.js';
+const engine=await loadEngine('/web/rubric.wasm');
+window.Doc=Doc;window.engine=engine;
+window.ed=new Editor({element:document.getElementById('e'),engine,content:'',placeholder:'Write'});
+window.ready=1;
+</script>

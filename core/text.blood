@@ -1,0 +1,1131 @@
+/// Reading: search, export, code colours, and Markdown in.
+namespace rubric
+
+/// Latin letters U+00C0 to U+017F without case or accent.
+const LATIN: [u8; 192] = b"aaaaaaaceeeeiiiidnooooo?ouuuuytsaaaaaaaceeeeiiiidnooooo?ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"
+
+/// Folds case and accents, so that a search for "acao" finds "Ação".
+@inline
+pub fn fold(c: u16) -> u16 {
+    if c < 0x80 { return if c >= 0x41 && c <= 0x5a { c + 32 } else { c } }
+    if c >= 0xc0 && c < 0x180 {
+        let x = LATIN[c - 0xc0].to_u16()
+        return if x == 0x3f { c } else { x }
+    }
+    if c >= 0x410 && c <= 0x42f || c >= 0x391 && c <= 0x3a9 { return c + 32 }
+    if c >= 0x400 && c <= 0x40f { return c + 80 }
+    if c == 0x2018 || c == 0x2019 { return 0x27 }
+    if c == 0x201c || c == 0x201d { return 0x22 }
+    if c == 0xa0 { return 0x20 }
+    c
+}
+
+fn scan(hay: [u16], pin: [u16], exact: bool, id: u32, mut hits: Vec<Rng>) {
+    let m = pin.len()
+    if hay.len() < m { return }
+    let f = pin[0]
+    let end = hay.len() - m
+    let i: u64 = 0
+    while i <= end {
+        let c = if exact { hay[i] } else { fold(hay[i]) }
+        if c == f {
+            let k: u64 = 1
+            while k < m && (if exact { hay[i + k] } else { fold(hay[i + k]) }) == pin[k] { k += 1 }
+            if k == m {
+                hits.push(Rng { slot: id, len: i.to_u32() })
+                i += m
+                continue
+            }
+        }
+        i += 1
+    }
+}
+
+/// Copies the visible text of block `b` to the end of `d.out16`.
+fn gather(mut d: Doc, b: u32) {
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if r.shown() { for p in r.slot..r.slot + r.len { d.out16.push(d.text[p]) } }
+    }
+}
+
+/// Finds every match, in document order, as (block, offset). Returns how many.
+pub fn find(mut d: Doc, needle: [u16], exact: bool) -> u32 {
+    d.hits.clear()
+    if needle.len() == 0 { return 0 }
+    let pin: Vec<u16> = []
+    for i in 0..needle.len() { pin.push(if exact { needle[i] } else { fold(needle[i]) }) }
+    for o in 0..d.order.len() {
+        let c = d.order[o]
+        for j in 0..d.chunks[c].ids.len() {
+            let b = d.chunks[c].ids[j]
+            if d.blks[b].vlen.to_u64() < pin.len() { continue }
+            let one = d.blks[b].runs[0]
+            if d.blks[b].runs.len() == 1 {
+                let s = one.slot.to_u64()
+                scan(d.text[s..s + one.len.to_u64()], pin, exact, b, mut d.hits)
+            } else {
+                d.out16.clear()
+                gather(mut d, b)
+                scan(d.out16, pin, exact, b, mut d.hits)
+            }
+        }
+    }
+    d.hits.len().to_u32()
+}
+
+/// Replaces every match of the last search in one undo step.
+pub fn replace(mut d: Doc, n: u32, with: [u16]) -> u32 {
+    let k = d.hits.len()
+    if k == 0 || n == 0 { return 0 }
+    tx(mut d, 0)
+    let at: Vec<u32> = Vec.with_capacity(k)
+    for i in 0..k {
+        let h = d.hits[i]
+        at.push(slot_at(d, h.slot, h.len + n))
+        pick(mut d, h.slot, h.len, h.len + n, true)
+    }
+    put_vis(mut d, 0)
+    if with.len() > 0 {
+        d.fa.clear()
+        for s in at {
+            let from = d.text.len().to_u32()
+            for i in 0..with.len() { d.text.push(with[i]) }
+            let _ = put_text(mut d, from, s)
+        }
+    }
+    d.hits.clear()
+    settle(mut d)
+    caret(mut d, d.fb, 0)
+    done(mut d)
+    k.to_u32()
+}
+
+// ── export ────────────────────────────────────────────────────────────────────────────────────
+
+fn say(mut d: Doc, s: str) { d.out8.push_str(s) }
+
+fn say_str(mut d: Doc, id: u32, html: bool) {
+    let s = d.strs[id]
+    for i in s.at..s.at + s.len {
+        let c = d.strb[i]
+        if html { esc(mut d.out8, c.to_u32()) } else { d.out8.push(c) }
+    }
+}
+
+fn esc(mut o: Vec<u8>, c: u32) {
+    if c == 0x26 { o.push_str("&amp;") } else if c == 0x3c { o.push_str("&lt;") } else if c == 0x3e { o.push_str("&gt;") } else if c == 0x22 { o.push_str("&quot;") } else { o.push(c.to_u8()) }
+}
+
+/// Where the letters that need no escaping end, from `p` on, sixteen at a time.
+fn easy_run(t: [u16], p0: u64, e: u64, md: bool) -> u64 {
+    let p = p0
+    while p + 16 <= e {
+        let v = std.simd.u16x16.load_slice(t, p)
+        let m = ((v < 0x20) | (v >= 0x80) | (v == 0x22) | (v == 0x26) | (v == 0x3c) | (v == 0x3e)).bitmask()
+        if md { m = ((v < 0x20) | (v >= 0x7e) | (v == 0x2a) | (v == 0x5f) | (v == 0x60) | (v == 0x5b) | (v == 0x5c) | (v == 0x7c) | (v == 0x3c)).bitmask() }
+        if m != 0 { return p + m.trailing_zeros().to_u64() }
+        p += 16
+    }
+    while p < e {
+        let c = t[p]
+        if c < 0x20 || c >= 0x7e || (if md { c == 0x2a || c >= 0x5b && c <= 0x60 || c == 0x7c || c == 0x3c } else { c == 0x22 || c == 0x26 || c == 0x3c || c == 0x3e }) { break }
+        p += 1
+    }
+    p
+}
+
+/// Writes `d.text[p..e]` as UTF-8. `how` 0 plain, 1 HTML, 2 Markdown, 3 Markdown in a table.
+fn say_text(mut d: Doc, p0: u32, e: u32, how: u32) {
+    let p = p0
+    while p < e {
+        let q = easy_run(d.text, p.to_u64(), e.to_u64(), how >= 2)
+        let n = q - p.to_u64()
+        if n > 0 {
+            add_narrow(mut d.out8, d.text[p.to_u64()..q])
+            p = q.to_u32()
+            if p >= e { break }
+        }
+        let c = d.text[p].to_u32()
+        p += 1
+        if c >= 0xd800 && c < 0xdc00 && p < e && d.text[p] & 0xfc00 == 0xdc00 {
+            let l = d.text[p].to_u32()
+            c = 0x10000 + ((c - 0xd800) << 10) + (l & 0x3ff)
+            p += 1
+        }
+        if c >= 0x80 {
+            if c == 0xfffc { continue }
+            let _ = d.out8.push_scalar(c)
+            continue
+        }
+        // Line marks inside table cells, written by whoever writes the line.
+        if c < 0x09 { continue }
+        if how == 1 {
+            if c == 0x0a { say(mut d, "<br>") } else { esc(mut d.out8, c) }
+        } else {
+            if how >= 2 && (c == 0x2a || c == 0x5f || c == 0x60 || c == 0x5b || c == 0x5c || c == 0x7e) || how == 3 && c == 0x7c || how >= 2 && c == 0x3c && p < e && d.text[p] == 0x62 { d.out8.push(0x5c) }
+            if c == 0x1f { say(mut d, if how >= 2 { " | " } else { "	" }) } else if c == 0x0a && how >= 2 { say(mut d, "<br>") } else { d.out8.push(c.to_u8()) }
+        }
+    }
+}
+
+const INK: [str; 7] = ["", "#c8170d", "#1d49c9", "#0b7a53", "#8a35b5", "#a35a00", "#6d6563"]
+const SIZE: [str; 4] = ["", "0.85em", "1.3em", "1.7em"]
+
+/// An object inside a line, such as a mention or a formula, is one character with a link to its data.
+fn atom(d: Doc, id: u32) -> bool {
+    let s = d.strs[id]
+    s.len > 5 && d.strb[s.at] == 0x61 && d.strb[s.at + 1] == 0x74 && d.strb[s.at + 2] == 0x6f && d.strb[s.at + 3] == 0x6d && d.strb[s.at + 4] == 0x3a
+}
+
+fn math(d: Doc, id: u32) -> bool { d.strb[d.strs[id].at + 5] == 0x6d && d.strb[d.strs[id].at + 6] == 0x61 }
+
+/// The readable part of an object: what follows its kind.
+fn say_atom(mut d: Doc, id: u32, how: u32) {
+    let s = d.strs[id]
+    let formula = math(d, id)
+    let p = s.at + 5
+    let e = s.at + s.len
+    while p < e && d.strb[p] != 0x7c { p += 1 }
+    d.out8.push(if formula { 0x24 } else { 0x40 })
+    p += 1
+    while p < e && (formula || d.strb[p] != 0x7c) {
+        let c = d.strb[p]
+        if how == 1 { esc(mut d.out8, c.to_u32()) } else { d.out8.push(c) }
+        p += 1
+    }
+    if formula { d.out8.push(0x24) }
+}
+
+fn tag_open(mut d: Doc, v: [u32; 12]) {
+    if v[5] != 0 && atom(d, v[5]) {
+        say(mut d, "<span data-atom=\"")
+        say_str(mut d, v[5], true)
+        say(mut d, "\">")
+        say_atom(mut d, v[5], 1)
+        say(mut d, "</span>")
+        return
+    }
+    if v[8] != 0 && v[8] < 7 {
+        say(mut d, "<span data-ink=\"")
+        d.out8.push_u64(v[8].to_u64())
+        say(mut d, "\" style=\"color:")
+        say(mut d, INK[v[8]])
+        say(mut d, "\">")
+    }
+    if v[9] != 0 && v[9] < 4 {
+        say(mut d, "<span data-size=\"")
+        d.out8.push_u64(v[9].to_u64())
+        say(mut d, "\" style=\"font-size:")
+        say(mut d, SIZE[v[9]])
+        say(mut d, "\">")
+    }
+    if v[5] != 0 {
+        say(mut d, "<a href=\"")
+        say_str(mut d, v[5], true)
+        say(mut d, "\">")
+    }
+    if v[0] != 0 { say(mut d, "<strong>") }
+    if v[1] != 0 { say(mut d, "<em>") }
+    if v[2] != 0 { say(mut d, "<u>") }
+    if v[3] != 0 { say(mut d, "<s>") }
+    if v[6] != 0 {
+        say(mut d, "<mark data-color=\"")
+        d.out8.push_u64(v[6].to_u64())
+        say(mut d, "\">")
+    }
+    if v[7] != 0 { say(mut d, if v[7] == 1 { "<sup>" } else { "<sub>" }) }
+    if v[4] != 0 { say(mut d, "<code>") }
+}
+
+fn tag_close(mut d: Doc, v: [u32; 12]) {
+    if v[5] != 0 && atom(d, v[5]) { return }
+    if v[4] != 0 { say(mut d, "</code>") }
+    if v[7] != 0 { say(mut d, if v[7] == 1 { "</sup>" } else { "</sub>" }) }
+    if v[6] != 0 { say(mut d, "</mark>") }
+    if v[3] != 0 { say(mut d, "</s>") }
+    if v[2] != 0 { say(mut d, "</u>") }
+    if v[1] != 0 { say(mut d, "</em>") }
+    if v[0] != 0 { say(mut d, "</strong>") }
+    if v[5] != 0 { say(mut d, "</a>") }
+    if v[9] != 0 && v[9] < 4 { say(mut d, "</span>") }
+    if v[8] != 0 && v[8] < 7 { say(mut d, "</span>") }
+}
+
+fn md_open(mut d: Doc, v: [u32; 12]) {
+    if v[5] != 0 && atom(d, v[5]) {
+        say_atom(mut d, v[5], 2)
+        return
+    }
+    if v[5] != 0 { say(mut d, "[") }
+    if v[0] != 0 { say(mut d, "**") }
+    if v[1] != 0 { say(mut d, "*") }
+    if v[3] != 0 { say(mut d, "~~") }
+    if v[6] != 0 { say(mut d, "==") }
+}
+
+fn md_close(mut d: Doc, v: [u32; 12]) {
+    if v[5] != 0 && atom(d, v[5]) { return }
+    if v[6] != 0 { say(mut d, "==") }
+    if v[3] != 0 { say(mut d, "~~") }
+    if v[1] != 0 { say(mut d, "*") }
+    if v[0] != 0 { say(mut d, "**") }
+    if v[5] != 0 {
+        say(mut d, "](")
+        say_url(mut d, v[5])
+        say(mut d, ")")
+    }
+}
+
+/// An address in Markdown, where a bracket would end it.
+fn say_url(mut d: Doc, id: u32) {
+    let s = d.strs[id]
+    for i in s.at..s.at + s.len {
+        let c = d.strb[i]
+        if c == 0x28 || c == 0x29 || c == 0x5c { d.out8.push(0x5c) }
+        if c == 0x20 { say(mut d, "%20") } else { d.out8.push(c) }
+    }
+}
+
+/// Where a paragraph needs a backslash so that Markdown does not read it as another kind of block:
+/// 1 + the characters before it, or 0. Words with marks begin with the signs of those marks.
+fn disguise(d: Doc, b: u32) -> u32 {
+    let s: [u16; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let n: u64 = 0
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if !r.shown() { continue }
+        if r.st != 0 { break }
+        let p = r.slot
+        while p < r.slot + r.len && n < 12 {
+            s[n] = d.text[p]
+            n += 1
+            p += 1
+        }
+        if n == 12 { break }
+    }
+    let c = s[0]
+    let x = s[1]
+    if c == 0x3e || c == 0x7c || c == 0x23 && (x == 0x23 || x == 0x20) || (c == 0x2d || c == 0x2b) && (x == 0x20 || x == c) || c == 0x3c && (x == 0x21 || x == 0x2f || x == 0x64) { return 1 }
+    let k: u64 = 0
+    while k < 9 && s[k] >= 0x30 && s[k] <= 0x39 { k += 1 }
+    if k > 0 && (s[k] == 0x2e || s[k] == 0x29) && s[k + 1] == 0x20 { k.to_u32() + 1 } else { 0 }
+}
+
+/// Backticks enough to hold the code of block `b`.
+fn fence(d: Doc, b: u32) -> u32 {
+    let most: u32 = 2
+    let n: u32 = 0
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if !r.shown() { continue }
+        for p in r.slot..r.slot + r.len {
+            n = if d.text[p] == 0x60 { n + 1 } else { 0 }
+            if n > most { most = n }
+        }
+    }
+    most + 1
+}
+
+/// Writes the visible text of block `b` between two offsets with its marks.
+fn inline(mut d: Doc, b: u32, from: u32, to: u32, how: u32) {
+    if from >= to { return }
+    let o: u32 = 0
+    let on = false
+    let cur: [u32; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let code = kind_of(d, b) == T_CODE
+    let row = kind_of(d, b) == T_ROW
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if !r.shown() { continue }
+        let e = o + r.len
+        if e > from && o < to {
+            let x = r.slot + (if from > o { from - o } else { 0 })
+            let y = r.slot + (if to < e { to - o } else { r.len })
+            let v = d.styles[r.st].val
+            if how != 0 && !code && v[5] != 0 && atom(d, v[5]) {
+                if on { if how == 1 { tag_close(mut d, cur) } else { md_close(mut d, cur) } }
+                on = false
+                for p in x..y {
+                    if d.text[p] == 0xfffc {
+                        if how == 1 { tag_open(mut d, v) } else { md_open(mut d, v) }
+                    }
+                }
+            } else if how == 0 || code {
+                if how == 1 {
+                    let p = x
+                    while p < y {
+                        let q = next_of(d.text, p.to_u64(), y.to_u64(), 0x0a).to_u32()
+                        say_text(mut d, p, q, 1)
+                        if q < y { d.out8.push(0x0a) }
+                        p = q + 1
+                    }
+                } else if v[5] != 0 && atom(d, v[5]) {
+                    for p in x..y { say_atom(mut d, v[5], 0) }
+                } else {
+                    say_text(mut d, x, y, 0)
+                }
+            } else {
+                if !on || v != cur {
+                    if on { if how == 1 { tag_close(mut d, cur) } else { md_close(mut d, cur) } }
+                    if how == 1 { tag_open(mut d, v) } else { md_open(mut d, v) }
+                    cur = v
+                    on = true
+                }
+                if how == 2 && v[4] != 0 {
+                    say(mut d, "`")
+                    let p = x
+                    while row && p < y {
+                        let q = next_of(d.text, p.to_u64(), y.to_u64(), 0x7c).to_u32()
+                        if q == y { break }
+                        say_text(mut d, p, q, 0)
+                        say(mut d, "\\|")
+                        p = q + 1
+                    }
+                    x = p
+                    say_text(mut d, x, y, 0)
+                    say(mut d, "`")
+                } else {
+                    say_text(mut d, x, y, if how == 2 && row { 3 } else { how })
+                }
+            }
+        }
+        o = e
+    }
+    if on { if how == 1 { tag_close(mut d, cur) } else { md_close(mut d, cur) } }
+}
+
+/// Reads how far cell `col` of row `b` reaches: `m=col,columns,rows` in the row's data.
+fn reach(d: Doc, b: u32, col: u32) -> (u32, u32) {
+    let s = d.strs[d.blks[b].a[3]]
+    let p = s.at
+    let e = s.at + s.len
+    while p + 2 < e {
+        let here = d.strb[p] == 0x6d && d.strb[p + 1] == 0x3d
+        let n: [u32; 3] = [0, 0, 0]
+        let k: u32 = 0
+        p += 2
+        while p < e && d.strb[p] != 0x3b {
+            let c = d.strb[p]
+            if c == 0x2c { k += 1 } else if here && k < 3 && c >= 0x30 && c <= 0x39 && n[k] < 1000 { n[k] = n[k] * 10 + (c - 0x30).to_u32() }
+            p += 1
+        }
+        p += 1
+        if here && n[0] == col && n[1] > 0 && n[2] > 0 { return (n[1], n[2]) }
+    }
+    (1, 1)
+}
+
+/// True when the row's data says that the table has no header row.
+fn bare(d: Doc, b: u32) -> bool {
+    let s = d.strs[d.blks[b].a[3]]
+    let e = s.at + s.len
+    s.len > 2 && d.strb[e - 1] == 0x31 && d.strb[e - 2] == 0x3d && d.strb[e - 3] == 0x6e
+}
+
+/// Writes the widths of `n` columns from `col`, as Tiptap does: `colwidth="120,80"`.
+fn say_widths(mut d: Doc, b: u32, col: u32, n: u32) {
+    let s = d.strs[d.blks[b].a[3]]
+    if s.len < 3 || d.strb[s.at] != 0x77 || d.strb[s.at + 1] != 0x3d { return }
+    let c: u32 = 0
+    let any = false
+    let frac = false
+    for p in s.at + 2..s.at + s.len {
+        let x = d.strb[p]
+        if x == 0x3b { break }
+        if x == 0x2c {
+            c += 1
+            frac = false
+            if any && c < col + n { d.out8.push(x) }
+        } else if x == 0x2e {
+            frac = true
+        } else if !frac && c >= col && c < col + n && x >= 0x30 && x <= 0x39 {
+            if !any { say(mut d, " colwidth=\"") }
+            any = true
+            d.out8.push(x)
+        }
+    }
+    if any { say(mut d, "\"") }
+}
+
+/// One cell as HTML. A cell is lines; a mark at the start of a line makes it a list item or a heading.
+fn cell_html(mut d: Doc, b: u32, from: u32, to: u32, t: Vec<u16>) {
+    let plain = true
+    for i in from..to { if t[i] < 0x09 || t[i] == 0x0a { plain = false } }
+    if plain {
+        inline(mut d, b, from, to, 1)
+        return
+    }
+    let open: u16 = 0
+    let a = from
+    while a <= to {
+        let e = a
+        while e < to && t[e] != 0x0a { e += 1 }
+        let m: u16 = if a < e && t[a] < 0x09 { t[a] } else { 0 }
+        let kind: u16 = if m == 4 { 3 } else if m > 3 { 0 } else { m }
+        if open != kind && open != 0 { say(mut d, if open == 2 { "</ol>" } else { "</ul>" }) }
+        if open != kind && kind != 0 { say(mut d, if kind == 2 { "<ol>" } else if kind == 3 { "<ul data-type=\"taskList\">" } else { "<ul>" }) }
+        open = kind
+        let x = if m != 0 { a + 1 } else { a }
+        say(mut d, if m == 0 { "<p>" } else if m == 6 { "<h3>" } else if m == 3 { "<li data-checked=\"false\">" } else if m == 4 { "<li data-checked=\"true\">" } else { "<li>" })
+        inline(mut d, b, x, e, 1)
+        say(mut d, if m == 0 { "</p>" } else if m == 6 { "</h3>" } else { "</li>" })
+        a = e + 1
+    }
+    if open != 0 { say(mut d, if open == 2 { "</ol>" } else { "</ul>" }) }
+}
+
+/// One table row as HTML, leaving out cells that a merged one covers. `cov` counts, for each
+/// column, how many more rows are covered from above.
+fn row_html(mut d: Doc, b: u32, from: u32, to: u32, first: bool, mut cov: Vec<u32>) {
+    let head = first && !bare(d, b)
+    d.out16.clear()
+    gather(mut d, b)
+    let t = d.out16.clone()
+    let end = if to < t.len().to_u32() { to } else { t.len().to_u32() }
+    let a: u32 = 0
+    let col: u32 = 0
+    let skip: u32 = 0
+    say(mut d, "<tr>")
+    loop {
+        let e = a
+        while e.to_u64() < t.len() && t[e] != US { e += 1 }
+        while cov.len() <= col.to_u64() { cov.push(0) }
+        if skip > 0 { skip -= 1 } else if cov[col] > 0 { cov[col] -= 1 } else {
+            let (w, h) = reach(d, b, col)
+            say(mut d, if head { "<th" } else { "<td" })
+            if w > 1 { d.out8.push_str(" colspan=\"${w}\"") }
+            if h > 1 { d.out8.push_str(" rowspan=\"${h}\"") }
+            say_widths(mut d, b, col, w)
+            say(mut d, ">")
+            let x = if a > from { a } else { from }
+            let y = if e < end { e } else { end }
+            if x < y { cell_html(mut d, b, x, y, t) }
+            say(mut d, if head { "</th>" } else { "</td>" })
+            skip = w - 1
+            if h > 1 {
+                for c in col..col + w {
+                    while cov.len() <= c.to_u64() { cov.push(0) }
+                    cov[c] = h - 1
+                }
+                cov[col] = h - 1
+            }
+        }
+        if e.to_u64() >= t.len() { break }
+        a = e + 1
+        col += 1
+    }
+    say(mut d, "</tr>")
+}
+
+const ALIGN: [str; 4] = ["", " style=\"text-align:center\"", " style=\"text-align:right\"", " style=\"text-align:justify\""]
+
+fn cells(d: Doc, b: u32) -> u32 {
+    let n: u32 = 1
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if r.shown() { for p in r.slot..r.slot + r.len { if d.text[p] == US { n += 1 } } }
+    }
+    n
+}
+
+/// Writes the document, or the selection, to `d.out8`. 0 text, 1 HTML, 2 Markdown.
+pub fn export(mut d: Doc, how: u32, part: bool) {
+    d.out8.clear()
+    let s = ordered(d)
+    if !part {
+        s = Sel { b1: 0, o1: 0, b2: NONE, o2: NONE, empty: false }
+        // Asked for once, so that a long document does not make the buffer grow twenty times.
+        d.out8.reserve_u8(d.chars + d.chars / 32 + d.blks.len() * 16 + 1024)
+    }
+    let c = cur_at(d, s.b1)
+    let lists: Vec<u32> = []
+    // Toggles still open, by indent. What they hold is indented one deeper than they are.
+    let tog: Vec<u32> = []
+    let cov: Vec<u32> = []
+    let pt = NONE
+    let pind: u32 = 0
+    let nums: [u32; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    loop {
+        let b = c.blk(d)
+        let t = kind_of(d, b)
+        let ind = d.blks[b].a[1]
+        let from = if b == s.b1 { s.o1 } else { 0 }
+        let to = if b == s.b2 { s.o2 } else { NONE }
+        let data = d.blks[b].a[3]
+        let flag = d.blks[b].a[2]
+        while how != 0 && tog.len() > 0 && ind <= tog[tog.len() - 1] {
+            let _ = tog.try_pop()
+            if how == 1 {
+                close_lists(mut d, mut lists)
+                if pt == T_ROW { say(mut d, "</tbody></table>") }
+                if pt == T_QUOTE { say(mut d, "</blockquote>") }
+                pt = NONE
+                say(mut d, "</div></details>")
+            } else {
+                say(mut d, "\n\n</details>")
+            }
+        }
+        if tog.len() > 0 { ind -= tog[tog.len() - 1] + 1 }
+        let al = d.blks[b].a[4] & 3
+        if how == 1 {
+            if s.b1 == s.b2 && t == T_PARA {
+                inline(mut d, b, from, to, 1)
+                break
+            }
+            while lists.len() > 0 && (!listy(t) || lists.len().to_u32() > ind + 1 || lists.len().to_u32() == ind + 1 && lists[lists.len() - 1] != t) {
+                let l = lists.try_pop() ?? 0
+                say(mut d, if l == T_NUM { "</li></ol>" } else { "</li></ul>" })
+            }
+            if pt == T_ROW && t != T_ROW { say(mut d, "</tbody></table>") }
+            if t != T_ROW { cov.clear() }
+            if pt == T_QUOTE && t != T_QUOTE { say(mut d, "</blockquote>") }
+            if listy(t) {
+                if lists.len().to_u32() == ind + 1 { say(mut d, "</li>") }
+                while lists.len().to_u32() < ind + 1 {
+                    say(mut d, if t == T_NUM { "<ol>" } else if t == T_TODO { "<ul data-type=\"taskList\">" } else { "<ul>" })
+                    lists.push(t)
+                    if lists.len().to_u32() < ind + 1 { say(mut d, if t == T_TODO { "<li data-checked=\"false\">" } else { "<li>" }) }
+                }
+                if t == T_TODO { say(mut d, if flag == 1 { "<li data-checked=\"true\">" } else { "<li data-checked=\"false\">" }) } else { say(mut d, "<li>") }
+                inline(mut d, b, from, to, 1)
+            } else if t >= 1 && t <= 3 {
+                let h = t.to_u64()
+                say(mut d, "<h$h")
+                say(mut d, ALIGN[al])
+                say(mut d, ">")
+                inline(mut d, b, from, to, 1)
+                say(mut d, "</h$h>")
+            } else if t == T_CODE {
+                say(mut d, "<pre><code class=\"language-")
+                say_str(mut d, data, true)
+                say(mut d, "\">")
+                inline(mut d, b, from, to, 1)
+                say(mut d, "</code></pre>")
+            } else if t == T_RULE {
+                say(mut d, "<hr>")
+            } else if t == T_IMAGE {
+                say(mut d, "<img src=\"")
+                say_str(mut d, data, true)
+                say(mut d, "\">")
+            } else if t == T_TOGGLE {
+                say(mut d, if flag & 1 == 1 { "<details><summary>" } else { "<details open><summary>" })
+                inline(mut d, b, from, to, 1)
+                say(mut d, "</summary><div data-type=\"detailsContent\">")
+                tog.push(d.blks[b].a[1])
+            } else if t == T_ROW {
+                if pt != T_ROW { say(mut d, "<table><tbody>") }
+                row_html(mut d, b, from, to, pt != T_ROW, mut cov)
+            } else if t == T_EMBED {
+                say(mut d, "<div data-embed=\"")
+                say_str(mut d, data, true)
+                say(mut d, "\"></div>")
+            } else {
+                if t == T_QUOTE && pt != T_QUOTE { say(mut d, "<blockquote>") }
+                say(mut d, if t == T_CALLOUT { "<p data-callout" } else { "<p" })
+                say(mut d, ALIGN[al])
+                say(mut d, ">")
+                inline(mut d, b, from, to, 1)
+                say(mut d, "</p>")
+            }
+        } else if how == 2 {
+            if pt != NONE { say(mut d, if listy(t) && listy(pt) && (t == pt || ind != pind) || t == T_ROW && pt == T_ROW { "\n" } else if t == T_QUOTE && pt == T_QUOTE { "\n>\n" } else { "\n\n" }) }
+            if listy(t) { for _ in 0..ind { say(mut d, "   ") } }
+            if t == T_NUM && ind < 9 {
+                nums[ind] += 1
+                for k in ind + 1..9 { nums[k] = 0 }
+                d.out8.push_u64(nums[ind].to_u64())
+                say(mut d, ". ")
+            }
+            if t != T_NUM && !listy(t) { nums = [0, 0, 0, 0, 0, 0, 0, 0, 0] }
+            if t >= 1 && t <= 3 { say(mut d, if t == 1 { "# " } else if t == 2 { "## " } else { "### " }) }
+            if t == T_BULLET { say(mut d, "- ") }
+            if t == T_TODO { say(mut d, if flag == 1 { "- [x] " } else { "- [ ] " }) }
+            if t == T_CALLOUT { say(mut d, "> [!NOTE]\n") }
+            if t == T_QUOTE || t == T_CALLOUT { say(mut d, "> ") }
+            if t == T_EMBED {
+                say(mut d, "<!--embed ")
+                say_str(mut d, data, false)
+                say(mut d, "-->")
+            }
+            if t == T_RULE { say(mut d, "---") }
+            if t == T_TOGGLE {
+                say(mut d, if flag & 1 == 1 { "<details><summary>" } else { "<details open><summary>" })
+                inline(mut d, b, from, to, 2)
+                say(mut d, "</summary>")
+                tog.push(d.blks[b].a[1])
+                pt = t
+                if b == s.b2 || !step(mut c, d) { break }
+                continue
+            }
+            if t == T_IMAGE {
+                say(mut d, "![](")
+                say_url(mut d, data)
+                say(mut d, ")")
+            }
+            if t == T_CODE {
+                let n = fence(d, b)
+                for _ in 0..n { d.out8.push(0x60) }
+                say_str(mut d, data, false)
+                say(mut d, "\n")
+                inline(mut d, b, from, to, 0)
+                say(mut d, "\n")
+                for _ in 0..n { d.out8.push(0x60) }
+            } else if t == T_ROW {
+                say(mut d, "| ")
+                inline(mut d, b, from, to, 2)
+                say(mut d, " |")
+                if pt != T_ROW {
+                    say(mut d, "\n|")
+                    for _ in 0..cells(d, b) { say(mut d, " --- |") }
+                }
+            } else {
+                let k = if t == T_PARA && from == 0 { disguise(d, b) } else { 0 }
+                if k > 0 {
+                    inline(mut d, b, 0, k - 1, 2)
+                    d.out8.push(0x5c)
+                    from = k - 1
+                }
+                inline(mut d, b, from, to, 2)
+            }
+        } else {
+            if pt != NONE { d.out8.push(0x0a) }
+            inline(mut d, b, from, to, 0)
+        }
+        pt = t
+        pind = ind
+        if b == s.b2 || !step(mut c, d) { break }
+    }
+    if how == 1 {
+        close_lists(mut d, mut lists)
+        if pt == T_ROW { say(mut d, "</tbody></table>") }
+        if pt == T_QUOTE { say(mut d, "</blockquote>") }
+        for _ in 0..tog.len() { say(mut d, "</div></details>") }
+    } else if how == 2 {
+        for _ in 0..tog.len() { say(mut d, "\n\n</details>") }
+    }
+}
+
+fn close_lists(mut d: Doc, mut lists: Vec<u32>) {
+    while lists.len() > 0 {
+        let l = lists.try_pop() ?? 0
+        say(mut d, if l == T_NUM { "</li></ol>" } else { "</li></ul>" })
+    }
+}
+
+// ── Markdown in ───────────────────────────────────────────────────────────────────────────────
+
+/// A piece of document on its way in: text with markers, block attributes, marks.
+pub struct Frag { t: Vec<u16>, a: Vec<u32>, m: Vec<u32>, deep: u32 = 0, row: bool = false }
+
+fn same(s: [u16], at: u64, w: str) -> bool {
+    if at + w.len() > s.len() { return false }
+    for i in 0..w.len() { if s[at + i] != w.byte(i).to_u16() { return false } }
+    true
+}
+
+fn seek(s: [u16], from: u64, to: u64, w: str) -> u64 {
+    let i = from
+    while i + w.len() <= to {
+        if s[i] == 0x5c { i += 1 } else if same(s, i, w) { return i }
+        i += 1
+    }
+    to
+}
+
+fn word(c: u16) -> bool { c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a || c >= 0x61 && c <= 0x7a || c >= 0xc0 }
+
+/// Reads what stands between two signs `w`. `no` remembers the signs that have no other half up to
+/// `to`, by `bit`: looking for it again at every one of them would take forever on a long line.
+fn pair(mut d: Doc, mut f: Frag, s: [u16], i: u64, to: u64, w: str, key: u32, mut no: u32, bit: u32) -> u64 {
+    if no & bit != 0 || !same(s, i, w) { return 0 }
+    let n = w.len()
+    if i + n >= to || s[i + n] == 0x20 { return 0 }
+    if w.byte(0) == 0x5f && i > 0 && word(s[i - 1]) { return 0 }
+    let e = seek(s, i + n, to, w)
+    if e >= to {
+        no |= bit
+        return 0
+    }
+    if n == 1 { while e + 1 < to && s[e + 1] == s[i] && e < to { e = seek(s, e + 2, to, w) } }
+    if e >= to || e == i + n || s[e - 1] == 0x20 { return 0 }
+    let a = f.t.len().to_u32()
+    spans(mut d, mut f, s, i + n, e)
+    let z = f.t.len().to_u32()
+    if z > a {
+        f.m.push(a)
+        f.m.push(z)
+        f.m.push(key)
+        f.m.push(1)
+    }
+    e + n
+}
+
+fn link_to(mut d: Doc, s: [u16], a: u64, z: u64) -> u32 {
+    let b: Vec<u8> = []
+    utf8(mut b, s, a, z, false)
+    add_str(mut d, b)
+}
+
+/// The same for an address, where a backslash may stand before a bracket.
+fn url_to(mut d: Doc, s: [u16], a: u64, z: u64) -> u32 {
+    let b: Vec<u8> = []
+    utf8(mut b, s, a, z, true)
+    add_str(mut d, b)
+}
+
+fn utf8(mut b: Vec<u8>, s: [u16], a: u64, z: u64, url: bool) {
+    let i = a
+    while i < z {
+        let c = s[i].to_u32()
+        i += 1
+        if url && c == 0x5c && i < z && (s[i] == 0x28 || s[i] == 0x29 || s[i] == 0x5c) {
+            c = s[i].to_u32()
+            i += 1
+        }
+        if c >= 0xd800 && c < 0xdc00 && i < z && s[i] & 0xfc00 == 0xdc00 {
+            c = 0x10000 + ((c - 0xd800) << 10) + (s[i].to_u32() & 0x3ff)
+            i += 1
+        }
+        let _ = b.push_scalar(c)
+    }
+}
+
+fn spans(mut d: Doc, mut f: Frag, s: [u16], from: u64, to: u64) {
+    let i = from
+    let web = seek(s, next_of(s, from, to, 0x3a), to, "://") < to
+    let no: u32 = 0
+    while i < to {
+        let run = prose_run(s, i, to, web)
+        if run > i {
+            add16(mut f.t, s[i..run])
+            i = run
+            continue
+        }
+        let c = s[i]
+        if c == 0x5c && i + 1 < to && !word(s[i + 1]) && s[i + 1] > 0x20 {
+            f.t.push(s[i + 1])
+            i += 2
+            continue
+        }
+        if c == 0x60 && no & 1 == 0 {
+            let e = next_of(s, i + 1, to, 0x60)
+            if e == to { no |= 1 }
+            if e < to && e > i + 1 {
+                let a = f.t.len().to_u32()
+                let p = i + 1
+                while p < e {
+                    // In a table, a backslash keeps a bar inside its cell.
+                    if f.row && s[p] == 0x5c && p + 1 < e && s[p + 1] == 0x7c { p += 1 }
+                    f.t.push(s[p])
+                    p += 1
+                }
+                f.m.push(a)
+                f.m.push(f.t.len().to_u32())
+                f.m.push(M_CODE)
+                f.m.push(1)
+                i = e + 1
+                continue
+            }
+        }
+        if c == 0x2a || c == 0x5f || c == 0x7e || c == 0x3d {
+            let e = pair(mut d, mut f, s, i, to, "**", 0, mut no, 2)
+            if e == 0 { e = pair(mut d, mut f, s, i, to, "__", 0, mut no, 4) }
+            if e == 0 { e = pair(mut d, mut f, s, i, to, "~~", 3, mut no, 8) }
+            if e == 0 { e = pair(mut d, mut f, s, i, to, "==", 6, mut no, 16) }
+            if e == 0 && !same(s, i, "**") { e = pair(mut d, mut f, s, i, to, "*", 1, mut no, 32) }
+            if e == 0 && !same(s, i, "__") { e = pair(mut d, mut f, s, i, to, "_", 1, mut no, 64) }
+            if e > 0 {
+                i = e
+                continue
+            }
+        }
+        if c == 0x3c && same(s, i, "<br>") {
+            f.t.push(0x0a)
+            i += 4
+            continue
+        }
+        if c == 0x24 && no & 128 == 0 && i + 2 < to && s[i + 1] > 0x20 && s[i + 1] != 0x24 {
+            // $x^2$ is a formula, $5 and $10 are money.
+            let e = seek(s, i + 1, to, "$$")
+            if e >= to { no |= 128 }
+            if e < to && s[e - 1] > 0x20 && (e + 1 >= to || !(s[e + 1] >= 0x30 && s[e + 1] <= 0x39)) {
+                let b: Vec<u8> = b"atom:math|"
+                utf8(mut b, s, i + 1, e, false)
+                let a = f.t.len().to_u32()
+                f.t.push(0xfffc)
+                f.m.push(a)
+                f.m.push(a + 1)
+                f.m.push(M_LINK)
+                f.m.push(add_str(mut d, b))
+                i = e + 1
+                continue
+            }
+        }
+        if c == 0x5b && no & 256 == 0 {
+            let e = seek(s, i + 1, to, "](")
+            let z = if e < to { seek(s, e + 2, to, ")") } else { to }
+            if z >= to { no |= 256 }
+            if z < to {
+                let a = f.t.len().to_u32()
+                spans(mut d, mut f, s, i + 1, e)
+                let id = url_to(mut d, s, e + 2, z)
+                f.m.push(a)
+                f.m.push(f.t.len().to_u32())
+                f.m.push(M_LINK)
+                f.m.push(id)
+                i = z + 1
+                continue
+            }
+        }
+        if c == 0x68 && (same(s, i, "https://") || same(s, i, "http://")) && (i == from || !word(s[i - 1])) {
+            let e = i
+            while e < to && s[e] > 0x20 && s[e] != 0x29 && s[e] != 0x3e && s[e] != US { e += 1 }
+            while e > i && (s[e - 1] == 0x2e || s[e - 1] == 0x2c) { e -= 1 }
+            let a = f.t.len().to_u32()
+            add16(mut f.t, s[i..e])
+            f.m.push(a)
+            f.m.push(f.t.len().to_u32())
+            f.m.push(M_LINK)
+            f.m.push(link_to(mut d, s, i, e))
+            i = e
+            continue
+        }
+        f.t.push(c)
+        i += 1
+    }
+}
+
+fn begin(mut f: Frag, t: u32, indent: u32, flag: u32, data: u32) {
+    f.t.push(RS)
+    let i = indent + f.deep
+    f.a.push(t | (if i > 8 { 8 } else { i }) << 8 | flag << 16)
+    f.a.push(data)
+}
+
+fn rule_row(s: [u16], a: u64, z: u64) -> bool {
+    for i in a..z { if s[i] != 0x7c && s[i] != 0x2d && s[i] != 0x3a && s[i] != 0x20 { return false } }
+    true
+}
+
+/// Reads Markdown into a fragment. Every block starts with its marker.
+pub fn markdown(mut d: Doc, s: [u16]) -> Frag {
+    let f = Frag { t: [], a: [], m: [] }
+    let n = s.len()
+    let i: u64 = 0
+    let para = false
+    let table = false
+    let note = false
+    while i < n {
+        let e = i
+        while e < n && s[e] != 0x0a { e += 1 }
+        let z = if e > i && s[e - 1] == 0x0d { e - 1 } else { e }
+        let a = i
+        let sp: u32 = 0
+        while a < z && (s[a] == 0x20 || s[a] == 0x09) {
+            sp += if s[a] == 0x09 { 3 } else { 1 }
+            a += 1
+        }
+        i = e + 1
+        if a == z {
+            para = false
+            table = false
+            note = false
+            continue
+        }
+        if same(s, a, "</details>") {
+            if f.deep > 0 { f.deep -= 1 }
+            para = false
+            continue
+        }
+        if same(s, a, "<details") {
+            let q = seek(s, a, z, "<summary>")
+            let w = seek(s, a, z, "</summary>")
+            begin(mut f, T_TOGGLE, 0, if same(s, a, "<details open") { 0 } else { 1 }, 0)
+            if q < w { spans(mut d, mut f, s, q + 9, w) }
+            f.deep += 1
+            para = false
+            continue
+        }
+        if same(s, a, "<!--embed ") && same(s, z - 3, "-->") {
+            begin(mut f, T_EMBED, 0, 0, link_to(mut d, s, a + 10, z - 3))
+            para = false
+            continue
+        }
+        let ind = if sp >= 24 { 8 } else { (sp + 1) / 3 }
+        let c = s[a]
+        if same(s, a, "```") {
+            let ticks: u64 = 3
+            while a + ticks < z && s[a + ticks] == 0x60 { ticks += 1 }
+            begin(mut f, T_CODE, 0, 0, link_to(mut d, s, a + ticks, z))
+            let first = true
+            while i < n {
+                let q = i
+                while q < n && s[q] != 0x0a { q += 1 }
+                let k = i
+                while k < q && s[k] == 0x60 { k += 1 }
+                if k - i >= ticks {
+                    i = q + 1
+                    break
+                }
+                if !first { f.t.push(0x0a) }
+                first = false
+                for k in i..q { if s[k] != 0x0d { f.t.push(s[k]) } }
+                i = q + 1
+            }
+            para = false
+            continue
+        }
+        if c == 0x23 {
+            let k = a
+            while k < z && s[k] == 0x23 { k += 1 }
+            if k < z && s[k] == 0x20 && k - a <= 6 {
+                let lv = (k - a).to_u32()
+                begin(mut f, if lv > 3 { 3 } else { lv }, 0, 0, 0)
+                spans(mut d, mut f, s, k + 1, z)
+                para = false
+                continue
+            }
+        }
+        if (c == 0x2d || c == 0x2a || c == 0x2b) && a + 1 < z && s[a + 1] == 0x20 && !same(s, a, "- - -") && !same(s, a, "* * *") {
+            let k = a + 2
+            let t = T_BULLET
+            let flag: u32 = 0
+            if same(s, k, "[ ] ") || same(s, k, "[x] ") || same(s, k, "[X] ") {
+                t = T_TODO
+                if s[k + 1] != 0x20 { flag = 1 }
+                k += 4
+            }
+            begin(mut f, t, ind, flag, 0)
+            spans(mut d, mut f, s, k, z)
+            para = false
+            continue
+        }
+        if c >= 0x30 && c <= 0x39 {
+            let k = a
+            while k < z && s[k] >= 0x30 && s[k] <= 0x39 { k += 1 }
+            if k + 1 < z && (s[k] == 0x2e || s[k] == 0x29) && s[k + 1] == 0x20 {
+                begin(mut f, T_NUM, ind, 0, 0)
+                spans(mut d, mut f, s, k + 2, z)
+                para = false
+                continue
+            }
+        }
+        if same(s, a, "---") || same(s, a, "***") || same(s, a, "___") || same(s, a, "- - -") || same(s, a, "* * *") {
+            begin(mut f, T_RULE, 0, 0, 0)
+            para = false
+            continue
+        }
+        if c == 0x3e {
+            let k = if a + 1 < z && s[a + 1] == 0x20 { a + 2 } else { a + 1 }
+            if same(s, k, "[!") && s[z - 1] == 0x5d {
+                note = true
+                continue
+            }
+            if k < z {
+                begin(mut f, if note { T_CALLOUT } else { T_QUOTE }, 0, 0, 0)
+                spans(mut d, mut f, s, k, z)
+            }
+            para = false
+            continue
+        }
+        if c == 0x7c {
+            if table && rule_row(s, a, z) { continue }
+            begin(mut f, T_ROW, 0, 0, 0)
+            f.row = true
+            let k = a + 1
+            let stop = if s[z - 1] == 0x7c && z - 1 > a { z - 1 } else { z }
+            let first = true
+            while k <= stop {
+                let q = seek(s, k, stop, "|")
+                let x = k
+                let y = q
+                while x < y && s[x] == 0x20 { x += 1 }
+                while y > x && s[y - 1] == 0x20 { y -= 1 }
+                if !first { f.t.push(US) }
+                first = false
+                spans(mut d, mut f, s, x, y)
+                k = q + 1
+            }
+            f.row = false
+            table = true
+            para = false
+            continue
+        }
+        if same(s, a, "![") {
+            let m = seek(s, a, z, "](")
+            let q = if m < z { seek(s, m, z, ")") } else { z }
+            if q + 1 == z {
+                begin(mut f, T_IMAGE, 0, 0, url_to(mut d, s, m + 2, q))
+                para = false
+                continue
+            }
+        }
+        if para { f.t.push(0x20) } else { begin(mut f, T_PARA, 0, 0, 0) }
+        spans(mut d, mut f, s, a, z)
+        para = true
+        table = false
+    }
+    f
+}
+
+// ── code colours ──────────────────────────────────────────────────────────────────────────────
+
+const WORDS: str = " abstract and as assert async await bool break case catch char class const continue def defer do double elif else enum except export extends extern fail fails False final finally float fn for from func function global go if impl import in int interface is lambda let long loop match mod module move mut namespace needs new nil None not null or package pass priv private provide pub public raise return self static str struct super switch test this throw trait True true false try type u8 u16 u32 u64 i32 i64 f32 f64 undefined union unsafe use using var void while with yield "
+
+fn is_word(t: [u16], a: u64, z: u64) -> bool {
+    let w: [u8] = WORDS
+    let n = z - a
+    if n > 9 { return false }
+    let i: u64 = 0
+    while i + n + 1 < w.len() {
+        if w[i] == 0x20 && w[i + n + 1] == 0x20 {
+            let k: u64 = 0
+            while k < n && w[i + 1 + k].to_u16() == t[a + k] { k += 1 }
+            if k == n { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+/// Colours the text in `t`: (start, end, class) with 1 word, 2 string, 3 comment, 4 number, 5 call.
+pub fn tokens(t: [u16], style: u32, mut out: [u32]) -> u32 {
+    let n = t.len()
+    let hash = style == 1
+    let i: u64 = 0
+    let k: u64 = 0
+    while i < n && k + 3 <= out.len() {
+        let c = t[i]
+        let e = i + 1
+        let cls: u32 = 0
+        if style == 0 && c == 0x2f && e < n && t[e] == 0x2f || hash && c == 0x23 || style == 2 && c == 0x2d && e < n && t[e] == 0x2d {
+            while e < n && t[e] != 0x0a { e += 1 }
+            cls = 3
+        } else if !hash && c == 0x2f && e < n && t[e] == 0x2a {
+            while e < n && !(t[e] == 0x2f && t[e - 1] == 0x2a && e > i + 2) { e += 1 }
+            if e < n { e += 1 }
+            cls = 3
+        } else if c == 0x22 || c == 0x27 || c == 0x60 {
+            while e < n && t[e] != c && (t[e] != 0x0a || c == 0x60) { e += if t[e] == 0x5c { 2 } else { 1 } }
+            e = if e < n { e + 1 } else { n }
+            cls = 2
+        } else if c >= 0x30 && c <= 0x39 {
+            while e < n && (word(t[e]) || t[e] == 0x2e || t[e] == 0x5f) { e += 1 }
+            cls = 4
+        } else if word(c) || c == 0x5f || c == 0x24 || c == 0x40 {
+            while e < n && (word(t[e]) || t[e] == 0x5f || t[e] == 0x24) { e += 1 }
+            // `editor.use` and `match:` are names, not keywords.
+            let name = i > 0 && t[i - 1] == 0x2e || !hash && e < n && t[e] == 0x3a
+            if !name && is_word(t, i, e) { cls = 1 } else if e < n && t[e] == 0x28 { cls = 5 }
+        }
+        if cls != 0 {
+            out[k] = i.to_u32()
+            out[k + 1] = e.to_u32()
+            out[k + 2] = cls
+            k += 3
+        }
+        i = e
+    }
+    k.to_u32()
+}

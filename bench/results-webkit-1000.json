@@ -1,0 +1,42 @@
+{
+ "rubric": {
+  "open": 44,
+  "type": 1,
+  "bold": 16,
+  "undo": 5,
+  "len": 241902,
+  "html": 6
+ },
+ "tiptap": {
+  "open": 147,
+  "type": 2,
+  "bold": 266,
+  "undo": 158,
+  "len": 241902,
+  "html": 8
+ },
+ "lexical": {
+  "open": 227,
+  "type": 2,
+  "bold": 224,
+  "undo": 65,
+  "len": 285902,
+  "html": 19
+ },
+ "quill": {
+  "open": 178,
+  "type": 4,
+  "bold": 187,
+  "undo": 267,
+  "len": 445837,
+  "html": 12
+ },
+ "slate": {
+  "open": 274,
+  "type": 4,
+  "bold": 340,
+  "undo": 121,
+  "len": 241902,
+  "html": 2
+ }
+}

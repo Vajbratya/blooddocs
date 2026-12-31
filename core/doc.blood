@@ -1,0 +1,946 @@
+/// The document: one append-only text arena, one sequence of runs, one order of blocks.
+///
+/// Every character ever inserted owns a permanent `slot` in `Doc.text`. Deleting hides it, so an
+/// undo, an older version, a diff or a comment can always point at the same character. A block
+/// starts at a marker character (`RS`), which lives in the same sequence as the text: splitting a
+/// paragraph inserts one character and joining two hides one, so structure merges like text does.
+namespace rubric
+
+pub const NONE: u32 = 0xffff_ffff
+/// Starts a block.
+pub const RS: u16 = 0x1e
+/// Separates two cells of a table row.
+pub const US: u16 = 0x1f
+
+const DEL: u32 = 1
+const FUT: u32 = 2
+const HID: u32 = 3
+const BASE: u32 = 4
+
+const CAP: u64 = 512
+const FILL: u64 = 384
+
+pub const T_PARA: u32 = 0
+pub const T_BULLET: u32 = 4
+pub const T_NUM: u32 = 5
+pub const T_TODO: u32 = 6
+pub const T_QUOTE: u32 = 7
+pub const T_CODE: u32 = 8
+pub const T_RULE: u32 = 9
+pub const T_ROW: u32 = 10
+pub const T_IMAGE: u32 = 11
+pub const T_CALLOUT: u32 = 12
+pub const T_EMBED: u32 = 13
+pub const T_TOGGLE: u32 = 14
+
+pub const A_TYPE: u32 = 0
+pub const A_INDENT: u32 = 1
+pub const A_FLAG: u32 = 2
+pub const A_DATA: u32 = 3
+pub const A_ALIGN: u32 = 4
+/// Not a block attribute: an entry in the document's own map.
+pub const A_META: u32 = 5
+
+pub const M_CODE: u32 = 4
+pub const M_LINK: u32 = 5
+
+/// A stretch of consecutive slots from one author that share every property.
+@derive(Copy, Default, Eq)
+pub struct Run {
+    slot: u32
+    len: u32
+    lam: u32
+    cl: u32
+    /// Neighbours at the time of writing. They decide where concurrent text lands.
+    ol: u32
+    orr: u32
+    /// 1 + the op that last showed or hid it, 0 if none did.
+    vis: u32
+    st: u32
+    fl: u32
+}
+
+pub struct Blk {
+    m: Run
+    runs: Vec<Run>
+    a: [u32; 5]
+    /// 1 + the op that set each attribute, 0 while the value it was born with holds.
+    w: [u32; 5]
+    init: u32
+    idata: u32
+    vlen: u32 = 0
+    words: u32 = 0
+    nl: u32 = 0
+    chunk: u32 = 0
+    ver: u32 = 1
+    h: f32 = 0.0
+    measured: bool = false
+    up: bool = true
+    queued: bool = false
+    reveal: bool = false
+    /// Inside a closed toggle: takes no room and is not drawn.
+    fold: bool = false
+}
+
+pub struct Chunk {
+    ids: Vec<u32>
+    h: f64 = 0.0
+    ord: u32 = 0
+    dirty: bool = false
+}
+
+/// For each mark, the op that decided it and the value it gave.
+@derive(Copy, Default)
+pub struct Style { op: [u32; 12], val: [u32; 12] }
+
+@derive(Copy, Default)
+pub struct Op {
+    kind: u8
+    key: u8
+    cl: u32
+    lam: u32
+    len: u32
+    a: u32
+    b: u32
+    c: u32
+    val: u32
+    rn: u32
+    fx: u32
+    fxn: u32
+    grp: u32
+    t: u32
+}
+
+pub const K_INS: u8 = 0
+pub const K_VIS: u8 = 1
+pub const K_MARK: u8 = 2
+pub const K_SET: u8 = 3
+
+@derive(Copy, Default)
+pub struct Rng { slot: u32, len: u32 }
+@derive(Copy, Default)
+pub struct Fx { slot: u32, len: u32, prev: u32 }
+@derive(Copy, Default)
+pub struct Span { slot: u32, len: u32, cl: u32, lam: u32 }
+pub struct Client { gid: u32, nops: u32 = 0, last: u32 = 0, spans: Vec<Span> }
+@derive(Copy, Default)
+pub struct StrRef { at: u32, len: u32 }
+@derive(Copy, Default)
+pub struct Grp { id: u32, first: u32, last: u32, sa: u32, sf: u32, ea: u32, ef: u32 }
+/// An entry of the document's map: a key, the value that won, and the op that set it.
+@derive(Copy, Default)
+pub struct Entry { key: u32, val: u32, op: u32 }
+@derive(Copy, Default)
+pub struct Metric { cw: f32, lh: f32, pad: f32, inset: f32 }
+
+pub struct Doc {
+    text: Vec<u16>
+    owner: Vec<u32>
+    blks: Vec<Blk>
+    chunks: Vec<Chunk>
+    order: Vec<u32>
+    styles: Vec<Style>
+    smap: Vec<u32>
+    sgen: Vec<u32>
+    ops: Vec<Op>
+    rng: Vec<Rng>
+    fx: Vec<Fx>
+    spans: Vec<Span>
+    clients: Vec<Client>
+    strs: Vec<StrRef>
+    strb: Vec<u8>
+    /// Ops applied: `ops.len()` when live, less while an older version is on screen.
+    head: u32 = 0
+    lam: u32 = 0
+    now: u32 = 0
+    undo: Vec<Grp>
+    redo: Vec<Grp>
+    /// What could be redone before the step that is open, for when that step changes nothing.
+    was: Vec<Grp>
+    grp: u32 = 0
+    gkind: u32 = 0
+    /// 1 while several commands should form one undo step, 2 once that step is open.
+    hold: u32 = 0
+    gtime: u32 = 0
+    ab: u32 = 0
+    ao: u32 = 0
+    fb: u32 = 0
+    fo: u32 = 0
+    want: bool = false
+    wantv: [u32; 12]
+    tq: Vec<u32>
+    rv: Vec<u32>
+    kill: bool = false
+    chars: u64 = 0
+    words: u64 = 0
+    width: f32 = 640.0
+    met: Vec<Metric>
+    nx: Vec<u32>
+    vr: Vec<Rng>
+    out8: Vec<u8>
+    out16: Vec<u16>
+    hits: Vec<Rng>
+    based: bool = false
+    fa: Vec<u32>
+    fm: Vec<u32>
+    meta: Vec<Entry>
+    /// Set once a toggle exists; until then nothing can be folded.
+    toggles: bool = false
+    refold: bool = false
+}
+
+pub fn Doc.create(gid: u32) -> Doc {
+    let d = Doc {
+        text: []
+        owner: []
+        blks: []
+        chunks: []
+        order: []
+        styles: []
+        smap: []
+        sgen: []
+        ops: []
+        rng: []
+        fx: []
+        spans: []
+        clients: []
+        strs: []
+        strb: []
+        undo: []
+        redo: []
+        wantv: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        tq: []
+        rv: []
+        met: Vec.filled(16, Metric { cw: 8.0, lh: 28.0, pad: 8.0, inset: 0.0 })
+        nx: []
+        vr: []
+        out8: []
+        out16: []
+        hits: []
+        fa: []
+        fm: []
+        meta: []
+        was: []
+    }
+    d.strs.push(StrRef { at: 0, len: 0 })
+    d.styles.push(Style.default())
+    d.smap.push(0)
+    d.sgen.push(0)
+    d.clients.push(Client { gid, spans: [] })
+    // The first block is the same character in every copy of every document: client 0, time 0.
+    d.clients.push(Client { gid: 0, spans: [] })
+    d.text.push(RS)
+    d.owner.push(0)
+    let s = Span { slot: 0, len: 1, cl: 1, lam: 0 }
+    d.spans.push(s)
+    d.clients[1].spans.push(s)
+    d.blks.push(Blk {
+        m: Run { slot: 0, len: 1, lam: 0, cl: 1, ol: NONE, orr: NONE, vis: 0, st: 0, fl: 0 }
+        runs: []
+        a: [0, 0, 0, 0, 0]
+        w: [0, 0, 0, 0, 0]
+        init: 0
+        idata: 0
+    })
+    d.chunks.push(Chunk { ids: [0] })
+    d.order.push(0)
+    touch(mut d, 0)
+    settle(mut d)
+    d
+}
+
+// ── small helpers ─────────────────────────────────────────────────────────────────────────────
+
+@inline
+pub fn Run.shown(r: Run) -> bool { r.fl & HID == 0 }
+
+@inline
+fn joins(a: Run, b: Run) -> bool {
+    a.slot + a.len == b.slot && b.ol == b.slot - 1 && a.cl == b.cl && a.lam + a.len == b.lam && a.orr == b.orr && a.vis == b.vis
+        && a.st == b.st && a.fl == b.fl
+}
+
+fn put_run(mut v: Vec<Run>, i: u64, x: Run) {
+    if i >= v.len() { v.push(x) } else { v.insert_copy(i, x) catch { _ => () } }
+}
+
+fn push_run(mut v: Vec<Run>, x: Run) {
+    let n = v.len()
+    if n > 0 && joins(v[n - 1], x) { v[n - 1].len += x.len } else { v.push(x) }
+}
+
+/// Cuts run `i` so that its first `k` characters stay and the rest follow as run `i + 1`.
+fn cut(mut v: Vec<Run>, i: u64, k: u32) {
+    let r = v[i]
+    if k == 0 || k >= r.len { return }
+    v[i].len = k
+    put_run(mut v, i + 1, Run { slot: r.slot + k, len: r.len - k, lam: r.lam + k, ol: r.slot + k - 1, ..r })
+}
+
+fn find_run(v: Vec<Run>, slot: u32, from: u64) -> u64 {
+    let n = v.len()
+    let i = from
+    while i < n {
+        let r = v[i]
+        if slot >= r.slot && slot < r.slot + r.len { return i }
+        i += 1
+    }
+    i = 0
+    while i < n {
+        let r = v[i]
+        if slot >= r.slot && slot < r.slot + r.len { return i }
+        i += 1
+    }
+    n
+}
+
+fn own(mut d: Doc, slot: u32, len: u32, b: u32) {
+    let i = slot.to_u64()
+    let e = i + len.to_u64()
+    while i < e {
+        d.owner[i] = b
+        i += 1
+    }
+}
+
+pub fn touch(mut d: Doc, b: u32) {
+    if !d.blks[b].queued {
+        d.blks[b].queued = true
+        d.tq.push(b)
+    }
+}
+
+/// The block whose marker is at `slot`. Blocks are born in slot order, so this is a search.
+pub fn blk_at(d: Doc, slot: u32) -> u32 {
+    let lo: u64 = 0
+    let hi = d.blks.len()
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2
+        if d.blks[mid].m.slot <= slot { lo = mid } else { hi = mid }
+    }
+    lo.to_u32()
+}
+
+@inline
+fn is_mark(d: Doc, slot: u32) -> bool {
+    let b = d.owner[slot]
+    d.blks[b].up && d.blks[b].m.slot == slot
+}
+
+// ── order of blocks ───────────────────────────────────────────────────────────────────────────
+
+pub fn pos_in(d: Doc, b: u32) -> u64 {
+    let c = d.blks[b].chunk
+    let n = d.chunks[c].ids.len()
+    let i: u64 = 0
+    while i < n {
+        if d.chunks[c].ids[i] == b { return i }
+        i += 1
+    }
+    n
+}
+
+pub fn row_of(d: Doc, b: u32) -> u32 {
+    let o = d.chunks[d.blks[b].chunk].ord.to_u64()
+    let r: u64 = 0
+    let i: u64 = 0
+    while i < o {
+        r += d.chunks[d.order[i]].ids.len()
+        i += 1
+    }
+    (r + pos_in(d, b)).to_u32()
+}
+
+pub fn rows(d: Doc) -> u32 {
+    let r: u64 = 0
+    for c in d.order { r += d.chunks[c].ids.len() }
+    r.to_u32()
+}
+
+pub fn blk_row(d: Doc, row: u32) -> u32 {
+    let r = row.to_u64()
+    for c in d.order {
+        let n = d.chunks[c].ids.len()
+        if r < n { return d.chunks[c].ids[r] }
+        r -= n
+    }
+    NONE
+}
+
+pub fn next_blk(d: Doc, b: u32) -> u32 {
+    let c = d.blks[b].chunk
+    let p = pos_in(d, b) + 1
+    if p < d.chunks[c].ids.len() { return d.chunks[c].ids[p] }
+    let o = d.chunks[c].ord.to_u64() + 1
+    if o < d.order.len() { d.chunks[d.order[o]].ids[0] } else { NONE }
+}
+
+pub fn prev_blk(d: Doc, b: u32) -> u32 {
+    let c = d.blks[b].chunk
+    let p = pos_in(d, b)
+    if p > 0 { return d.chunks[c].ids[p - 1] }
+    let o = d.chunks[c].ord.to_u64()
+    if o == 0 { return NONE }
+    let q = d.order[o - 1]
+    d.chunks[q].ids[d.chunks[q].ids.len() - 1]
+}
+
+/// A walk over the blocks in order.
+@derive(Copy)
+pub struct Cur { o: u64, p: u64 }
+
+pub fn cur_at(d: Doc, b: u32) -> Cur { Cur { o: d.chunks[d.blks[b].chunk].ord.to_u64(), p: pos_in(d, b) } }
+
+pub fn Cur.blk(c: Cur, d: Doc) -> u32 { d.chunks[d.order[c.o]].ids[c.p] }
+
+/// Moves to the next block; `false` at the end.
+pub fn step(mut c: Cur, d: Doc) -> bool {
+    if c.p + 1 < d.chunks[d.order[c.o]].ids.len() {
+        c.p += 1
+        return true
+    }
+    if c.o + 1 < d.order.len() {
+        c.o += 1
+        c.p = 0
+        return true
+    }
+    false
+}
+
+fn renumber(mut d: Doc) {
+    for i in 0..d.order.len() { d.chunks[d.order[i]].ord = i.to_u32() }
+}
+
+/// Puts the blocks in `d.nx` right after block `b`.
+fn insert_ids(mut d: Doc, b: u32) {
+    let k = d.nx.len()
+    if k == 0 { return }
+    let c = d.blks[b].chunk
+    let p = pos_in(d, b) + 1
+    let n = d.chunks[c].ids.len()
+    if n + k <= CAP {
+        for i in 0..k { d.chunks[c].ids.push(0) }
+        d.chunks[c].ids.copy_within(p + k, p, n - p)
+        for i in 0..k {
+            let id = d.nx[i]
+            d.chunks[c].ids[p + i] = id
+            d.blks[id].chunk = c
+        }
+        d.nx.clear()
+        return
+    }
+    let all: Vec<u32> = Vec.with_capacity(n + k)
+    for i in 0..p { all.push(d.chunks[c].ids[i]) }
+    for i in 0..k { all.push(d.nx[i]) }
+    for i in p..n { all.push(d.chunks[c].ids[i]) }
+    d.nx.clear()
+    let total = all.len()
+    let at = d.chunks[c].ord.to_u64()
+    d.chunks[c].ids.clear()
+    d.chunks[c].h = 0.0
+    let fresh: Vec<u32> = []
+    let i: u64 = 0
+    while i < total {
+        let e = if total - i <= CAP { total } else { i + FILL }
+        let q = c
+        if i > 0 {
+            q = d.chunks.len().to_u32()
+            d.chunks.push(Chunk { ids: Vec.with_capacity(CAP), dirty: d.chunks[c].dirty })
+            fresh.push(q)
+        }
+        let h: f64 = 0.0
+        while i < e {
+            let id = all[i]
+            d.chunks[q].ids.push(id)
+            d.blks[id].chunk = q
+            h += d.blks[id].h.to_f64()
+            i += 1
+        }
+        d.chunks[q].h = h
+    }
+    if fresh.len() > 0 {
+        let ord: Vec<u32> = Vec.with_capacity(d.order.len() + fresh.len())
+        for j in 0..at + 1 { ord.push(d.order[j]) }
+        for q in fresh { ord.push(q) }
+        for j in at + 1..d.order.len() { ord.push(d.order[j]) }
+        d.order = move ord
+        renumber(mut d)
+    }
+}
+
+// ── positions ─────────────────────────────────────────────────────────────────────────────────
+
+/// The run index right after `slot`, cutting its run if needed.
+fn gap_after(mut d: Doc, slot: u32) -> (u32, u64) {
+    let b = d.owner[slot]
+    if d.blks[b].up && d.blks[b].m.slot == slot { return (b, 0) }
+    let i = find_run(d.blks[b].runs, slot, 0)
+    let r = d.blks[b].runs[i]
+    cut(mut d.blks[b].runs, i, slot - r.slot + 1)
+    (b, i + 1)
+}
+
+fn slot_next(d: Doc, b: u32, i: u64) -> u32 {
+    if i < d.blks[b].runs.len() { return d.blks[b].runs[i].slot }
+    let n = next_blk(d, b)
+    if n == NONE { NONE } else { d.blks[n].m.slot }
+}
+
+/// A number that orders any two slots by where they are in the document.
+pub fn place_key(d: Doc, slot: u32) -> u64 {
+    if slot == NONE { return std.u64.MAX }
+    let b = d.owner[slot]
+    let k = row_of(d, b).to_u64() << 32
+    if d.blks[b].up && d.blks[b].m.slot == slot { return k }
+    k += 1
+    let i: u64 = 0
+    let n = d.blks[b].runs.len()
+    while i < n {
+        let r = d.blks[b].runs[i]
+        if slot >= r.slot && slot < r.slot + r.len { return k + (slot - r.slot).to_u64() }
+        k += r.len.to_u64()
+        i += 1
+    }
+    k
+}
+
+/// The slot of the character before visible offset `o`, or the block's marker at 0.
+pub fn slot_at(d: Doc, b: u32, o: u32) -> u32 {
+    let last = d.blks[b].m.slot
+    if o == 0 { return last }
+    let left = o
+    let i: u64 = 0
+    let n = d.blks[b].runs.len()
+    while i < n {
+        let r = d.blks[b].runs[i]
+        if r.shown() {
+            if left <= r.len { return r.slot + left - 1 }
+            left -= r.len
+            last = r.slot + r.len - 1
+        }
+        i += 1
+    }
+    last
+}
+
+/// Block and visible offset right after `slot`.
+pub fn resolve(d: Doc, slot: u32) -> (u32, u32) {
+    let b = d.owner[slot]
+    if d.blks[b].up && d.blks[b].m.slot == slot { return (b, 0) }
+    let o: u32 = 0
+    let i: u64 = 0
+    let n = d.blks[b].runs.len()
+    while i < n {
+        let r = d.blks[b].runs[i]
+        if slot >= r.slot && slot < r.slot + r.len { return (b, if r.shown() { o + slot - r.slot + 1 } else { o }) }
+        if r.shown() { o += r.len }
+        i += 1
+    }
+    (b, o)
+}
+
+pub fn slot_of(d: Doc, cl: u32, lam: u32) -> u32 {
+    let n = d.clients[cl].spans.len()
+    let lo: u64 = 0
+    let hi = n
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if d.clients[cl].spans[mid].lam <= lam { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == 0 { return NONE }
+    let s = d.clients[cl].spans[lo - 1]
+    if lam < s.lam + s.len { s.slot + lam - s.lam } else { NONE }
+}
+
+pub fn span_of(d: Doc, slot: u32) -> Span {
+    let lo: u64 = 0
+    let hi = d.spans.len()
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2
+        if d.spans[mid].slot <= slot { lo = mid } else { hi = mid }
+    }
+    d.spans[lo]
+}
+
+fn add_span(mut d: Doc, s: Span) {
+    let n = d.spans.len()
+    let p = d.spans[n - 1]
+    if p.cl == s.cl && p.slot + p.len == s.slot && p.lam + p.len == s.lam {
+        d.spans[n - 1].len += s.len
+    } else {
+        d.spans.push(s)
+    }
+    let m = d.clients[s.cl].spans.len()
+    if m > 0 {
+        let q = d.clients[s.cl].spans[m - 1]
+        if q.slot + q.len == s.slot && q.lam + q.len == s.lam {
+            d.clients[s.cl].spans[m - 1].len += s.len
+            return
+        }
+    }
+    d.clients[s.cl].spans.push(s)
+}
+
+// ── placing text ──────────────────────────────────────────────────────────────────────────────
+
+/// Puts run `x`, whose text is already at the end of the arena, at run index `i` of block `b`.
+/// Attributes of any block it starts come from `d.fa` as (packed, data) pairs.
+fn place(mut d: Doc, b: u32, i: u64, x: Run) {
+    let st = gap_style(mut d, b, i)
+    let r = Run { st, ..x }
+    let e = r.slot + r.len
+    let p = r.slot
+    let split = next_of(d.text, p.to_u64(), e.to_u64(), RS) < e.to_u64()
+    if !split {
+        add32(mut d.owner, r.len.to_u64(), b)
+        if i > 0 && joins(d.blks[b].runs[i - 1], r) { d.blks[b].runs[i - 1].len += r.len } else { put_run(mut d.blks[b].runs, i, r) }
+        touch(mut d, b)
+        return
+    }
+    let tail: Vec<Run> = []
+    let n = d.blks[b].runs.len()
+    for k in i..n { tail.push(d.blks[b].runs[k]) }
+    d.blks[b].runs.truncate(i)
+    touch(mut d, b)
+    let cur = b
+    let from = r.slot
+    let q = r.slot
+    let at: u64 = 0
+    d.nx.clear()
+    d.owner.reserve(r.len.to_u64())
+    loop {
+        q = next_of(d.text, q.to_u64(), e.to_u64(), RS).to_u32()
+        {
+            if q > from {
+                push_run(mut d.blks[cur].runs, Run { slot: from, len: q - from, lam: r.lam + from - r.slot, ol: if from == r.slot { r.ol } else { from - 1 }, ..r })
+                add32(mut d.owner, (q - from).to_u64(), cur)
+            }
+            if q == e { break }
+            let init: u32 = 0
+            let idata: u32 = 0
+            if at + 1 < d.fa.len() {
+                init = d.fa[at]
+                idata = d.fa[at + 1]
+            }
+            at += 2
+            let id = d.blks.len().to_u32()
+            d.blks.push(Blk {
+                m: Run { slot: q, len: 1, lam: r.lam + q - r.slot, ol: if q == r.slot { r.ol } else { q - 1 }, ..r }
+                runs: []
+                a: [init & 0xff, init >> 8 & 0xff, init >> 16 & 0xff, idata, init >> 24]
+                w: [0, 0, 0, 0, 0]
+                init
+                idata
+            })
+            if init & 0xff == T_TOGGLE { d.toggles = true }
+            d.owner.push(id)
+            d.nx.push(id)
+            touch(mut d, id)
+            cur = id
+            from = q + 1
+        }
+        q += 1
+    }
+    for t in tail {
+        push_run(mut d.blks[cur].runs, t)
+        own(mut d, t.slot, t.len, cur)
+    }
+    // A marker waiting to be shown again may have moved along with the tail.
+    if d.blks[b].reveal && !d.blks[cur].reveal {
+        d.blks[cur].reveal = true
+        d.rv.push(cur)
+    }
+    insert_ids(mut d, b)
+}
+
+/// Finds where concurrent text belongs. Every copy that has the same ops picks the same gap,
+/// whatever order they arrived in (the Yjs/YATA rule, over runs). (`NONE`, 0) when the text claims to
+/// have been written between two characters that stand the other way round.
+fn integrate(mut d: Doc, ol: u32, orr: u32, gid: u32) -> (u32, u64) {
+    let (b0, i0) = gap_after(mut d, ol)
+    if slot_next(d, b0, i0) == orr { return (b0, i0) }
+    let left = place_key(d, ol)
+    let right = place_key(d, orr)
+    if left >= right { return (NONE, 0) }
+    let scanning = false
+    let b = b0
+    let i = i0
+    // The place of the block's marker, and of run `i` in it.
+    let row = row_of(d, b).to_u64() << 32
+    let at = row + 1
+    for j in 0..i { at += d.blks[b].runs[j].len.to_u64() }
+    let db = b0
+    let di = i0
+    loop {
+        if !scanning {
+            db = b
+            di = i
+        }
+        let r = d.blks[b].m
+        let mark = false
+        if i < d.blks[b].runs.len() {
+            r = d.blks[b].runs[i]
+        } else {
+            let n = next_blk(d, b)
+            if n == NONE { break }
+            r = d.blks[n].m
+            mark = true
+        }
+        if r.slot == orr { break }
+        let ql = if r.ol == ol { left } else { near_key(d, b, i, row, at, r.ol) }
+        let qr = if r.orr == orr { right } else { near_key(d, b, i, row, at, r.orr) }
+        if ql < left || ql == left && qr == right && gid <= d.clients[r.cl].gid { break }
+        if ql == left { scanning = qr < right }
+        if !mark && orr != NONE && orr > r.slot && orr < r.slot + r.len {
+            if !scanning {
+                let g = gap_after(mut d, orr - 1)
+                return g
+            }
+            break
+        }
+        if mark {
+            b = next_blk(d, b)
+            i = 0
+            row = row_of(d, b).to_u64() << 32
+            at = row + 1
+        } else {
+            at += r.len.to_u64()
+            i += 1
+        }
+    }
+    (db, di)
+}
+
+/// `place_key` for a slot that is most likely in a run next to run `i` of block `b`, which is at `at`.
+/// Without this, many people writing at one spot cost a walk through the block for every letter.
+fn near_key(d: Doc, b: u32, i: u64, row: u64, at: u64, slot: u32) -> u64 {
+    if slot == NONE || d.owner[slot] != b { return place_key(d, slot) }
+    if d.blks[b].up && d.blks[b].m.slot == slot { return row }
+    let n = d.blks[b].runs.len()
+    let k = at
+    let j = i
+    if i > 0 {
+        j = i - 1
+        k -= d.blks[b].runs[j].len.to_u64()
+    }
+    while j < n && j < i + 3 {
+        let r = d.blks[b].runs[j]
+        if slot >= r.slot && slot < r.slot + r.len { return k + (slot - r.slot).to_u64() }
+        k += r.len.to_u64()
+        j += 1
+    }
+    place_key(d, slot)
+}
+
+// ── settling: structure and totals after a batch of changes ───────────────────────────────────
+
+fn has_rs(d: Doc, slot: u32, len: u32) -> bool {
+    let p = slot
+    while p < slot + len {
+        if d.text[p] == RS { return true }
+        p += 1
+    }
+    false
+}
+
+/// Splits block `b` at every marker inside it that is visible again.
+fn reveal(mut d: Doc, b: u32) {
+    let old = std.mem.take(mut d.blks[b].runs)
+    let cur = b
+    d.nx.clear()
+    for r in old {
+        if !r.shown() || !has_rs(d, r.slot, r.len) {
+            push_run(mut d.blks[cur].runs, r)
+            if cur != b { own(mut d, r.slot, r.len, cur) }
+            continue
+        }
+        let from = r.slot
+        let q = r.slot
+        let e = r.slot + r.len
+        while q <= e {
+            if q == e || d.text[q] == RS {
+                if q > from {
+                    push_run(mut d.blks[cur].runs, Run { slot: from, len: q - from, lam: r.lam + from - r.slot, ol: if from == r.slot { r.ol } else { from - 1 }, ..r })
+                    if cur != b { own(mut d, from, q - from, cur) }
+                }
+                if q == e { break }
+                let id = blk_at(d, q)
+                d.blks[id].m = Run { slot: q, len: 1, lam: r.lam + q - r.slot, ol: if q == r.slot { r.ol } else { q - 1 }, ..r }
+                d.blks[id].up = true
+                d.blks[id].ver += 1
+                d.owner[q] = id
+                d.nx.push(id)
+                touch(mut d, id)
+                cur = id
+                from = q + 1
+            }
+            q += 1
+        }
+    }
+    touch(mut d, b)
+    insert_ids(mut d, b)
+}
+
+/// Joins a block whose marker was hidden onto the visible block before it.
+fn absorb(mut d: Doc, p: u32, x: u32) {
+    let m = d.blks[x].m
+    push_run(mut d.blks[p].runs, m)
+    d.owner[m.slot] = p
+    let rs = std.mem.take(mut d.blks[x].runs)
+    for r in rs {
+        push_run(mut d.blks[p].runs, r)
+        own(mut d, r.slot, r.len, p)
+    }
+    let c = d.blks[x].chunk
+    d.chunks[c].h -= d.blks[x].h.to_f64()
+    d.chars -= d.blks[x].vlen.to_u64()
+    d.words -= d.blks[x].words.to_u64()
+    d.blks[x].h = 0.0
+    d.blks[x].measured = false
+    d.blks[x].vlen = 0
+    d.blks[x].words = 0
+    d.blks[x].up = false
+    touch(mut d, p)
+}
+
+fn sweep(mut d: Doc) {
+    d.kill = false
+    let last: u32 = 0
+    let emptied = false
+    for o in 0..d.order.len() {
+        let c = d.order[o]
+        if d.chunks[c].dirty {
+            d.chunks[c].dirty = false
+            let ids = std.mem.take(mut d.chunks[c].ids)
+            let keep: Vec<u32> = Vec.with_capacity(CAP)
+            for id in ids {
+                if id != 0 && !d.blks[id].m.shown() {
+                    absorb(mut d, last, id)
+                } else {
+                    keep.push(id)
+                    last = id
+                }
+            }
+            if keep.len() == 0 { emptied = true }
+            d.chunks[c].ids = move keep
+        } else {
+            last = d.chunks[c].ids[d.chunks[c].ids.len() - 1]
+        }
+    }
+    if emptied {
+        let ord: Vec<u32> = []
+        for c in d.order { if d.chunks[c].ids.len() > 0 { ord.push(c) } }
+        d.order = move ord
+        renumber(mut d)
+    }
+}
+
+pub fn estimate(d: Doc, b: u32) -> f32 {
+    if d.blks[b].fold { return 0.0 }
+    let t = d.blks[b].a[0]
+    let m = d.met[if t < 16 { t } else { 13 }]
+    let w = d.width - m.inset - d.blks[b].a[1].to_f32() * 24.0
+    let n = d.blks[b].vlen.to_f32() * m.cw / (if w > 40.0 { w } else { 40.0 })
+    let lines = n.to_u32() + 1 + d.blks[b].nl
+    if t == T_ROW { lines = 1 + d.blks[b].nl }
+    lines.to_f32() * m.lh + m.pad
+}
+
+fn set_height(mut d: Doc, b: u32, h: f32) {
+    let c = d.blks[b].chunk
+    d.chunks[c].h += (h - d.blks[b].h).to_f64()
+    d.blks[b].h = h
+}
+
+fn recount(mut d: Doc, b: u32) {
+    let v: u32 = 0
+    let w: u32 = 0
+    let nl: u32 = 0
+    let gap = true
+    let i: u64 = 0
+    let n = d.blks[b].runs.len()
+    while i < n {
+        let r = d.blks[b].runs[i]
+        if r.shown() {
+            v += r.len
+            let p = r.slot.to_u64()
+            let (x, y, g) = count(d.text, p, p + r.len.to_u64(), gap)
+            w += x
+            nl += y
+            gap = g
+        }
+        i += 1
+    }
+    d.chars = d.chars + v.to_u64() - d.blks[b].vlen.to_u64()
+    d.words = d.words + w.to_u64() - d.blks[b].words.to_u64()
+    d.blks[b].vlen = v
+    d.blks[b].words = w
+    d.blks[b].nl = nl
+    d.blks[b].ver += 1
+    if !d.blks[b].measured {
+        let h = estimate(d, b)
+        set_height(mut d, b, h)
+    }
+}
+
+/// Rejoins runs that became equal, so a block never keeps more pieces than it needs.
+fn tidy(mut d: Doc, b: u32) {
+    let n = d.blks[b].runs.len()
+    if n < 2 { return }
+    let k: u64 = 0
+    let i: u64 = 1
+    while i < n {
+        let r = d.blks[b].runs[i]
+        if joins(d.blks[b].runs[k], r) {
+            d.blks[b].runs[k].len += r.len
+        } else {
+            k += 1
+            if k != i { d.blks[b].runs[k] = r }
+        }
+        i += 1
+    }
+    d.blks[b].runs.truncate(k + 1)
+}
+
+/// Hides what is inside closed toggles. A toggle holds the blocks after it that are indented deeper.
+fn fold_up(mut d: Doc) {
+    d.refold = false
+    let lim: u32 = 99
+    for o in 0..d.order.len() {
+        let c = d.order[o]
+        for i in 0..d.chunks[c].ids.len() {
+            let b = d.chunks[c].ids[i]
+            let ind = d.blks[b].a[1]
+            if ind <= lim { lim = 99 }
+            let f = lim != 99
+            if !f && d.blks[b].a[0] == T_TOGGLE && d.blks[b].a[2] & 1 == 1 { lim = ind }
+            if f != d.blks[b].fold {
+                d.blks[b].fold = f
+                d.blks[b].measured = false
+                let h = estimate(d, b)
+                set_height(mut d, b, h)
+            }
+        }
+    }
+}
+
+pub fn settle(mut d: Doc) {
+    if d.rv.len() > 0 || d.kill || d.tq.len() > 1 { d.refold = true }
+    if d.rv.len() > 0 {
+        let rv = std.mem.take(mut d.rv)
+        for b in rv {
+            d.blks[b].reveal = false
+            reveal(mut d, b)
+        }
+    }
+    if d.kill { sweep(mut d) }
+    let q = std.mem.take(mut d.tq)
+    for b in q {
+        d.blks[b].queued = false
+        if d.blks[b].up {
+            tidy(mut d, b)
+            recount(mut d, b)
+        }
+    }
+    if d.toggles && d.refold { fold_up(mut d) }
+}

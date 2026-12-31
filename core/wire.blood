@@ -1,0 +1,456 @@
+/// The log as bytes. A batch names its authors once, then lists ops. Characters are referred to by
+/// (author, time), never by position, so a batch means the same thing in every copy.
+namespace rubric
+
+pub fn put(mut o: Vec<u8>, x: u32) {
+    let v = x
+    while v >= 128 {
+        o.push((v & 127 | 128).to_u8())
+        v = v >> 7
+    }
+    o.push(v.to_u8())
+}
+
+@inline
+fn zig(a: u32, b: u32) -> u32 {
+    let x = a.wrapping_sub(b)
+    if x < 0x8000_0000 { x << 1 } else { ~x << 1 | 1 }
+}
+@inline
+fn zag(z: u32, b: u32) -> u32 { if z & 1 == 0 { b.wrapping_add(z >> 1) } else { b.wrapping_sub((z >> 1) + 1) } }
+
+const LATE: u32 = 0x7000_0000
+
+/// Whether a value a stranger sent makes sense for an attribute or a mark.
+/// A batch that would make more styles than this is not from anyone's writing.
+const MANY: u64 = 4_000_000
+
+fn fits(kind: u8, key: u8, val: u32) -> bool {
+    if kind == K_VIS { return val < 2 }
+    if kind == K_MARK { return key < 12 && (key == 5 || val < 256) }
+    if key == 0 { val < 16 } else if key == 1 { val < 9 } else if key == 2 { val < 256 } else if key == 4 { val < 4 } else { key == 3 || key == 5 }
+}
+
+pub struct Rd { at: u64 = 0, bad: bool = false }
+
+fn get(mut r: Rd, b: [u8]) -> u32 {
+    let v: u32 = 0
+    let s: u32 = 0
+    while r.at < b.len() && s < 32 {
+        let x = b[r.at].to_u32()
+        r.at += 1
+        v = v | (x & 127) << s
+        if x < 128 { return v }
+        s += 7
+    }
+    r.bad = true
+    0
+}
+
+fn put_ref(mut d: Doc, slot: u32) {
+    if slot == NONE {
+        d.out8.push(0)
+        return
+    }
+    let s = span_of(d, slot)
+    put(mut d.out8, s.cl + 1)
+    put(mut d.out8, s.lam + slot - s.slot)
+}
+
+fn put_str(mut d: Doc, id: u32) {
+    let s = d.strs[id]
+    put(mut d.out8, s.len)
+    for i in s.at..s.at + s.len {
+        let c = d.strb[i]
+        d.out8.push(c)
+    }
+}
+
+pub fn add_str(mut d: Doc, b: [u8]) -> u32 {
+    if b.len() == 0 { return 0 }
+    let n = d.strs.len()
+    let i = n
+    while i > 1 && (i + 64 > n || b.len() < 64) && i + 4096 > n {
+        i -= 1
+        let s = d.strs[i]
+        if s.len.to_u64() == b.len() {
+            let same = true
+            let k: u64 = 0
+            while same && k < b.len() {
+                if d.strb[s.at.to_u64() + k] != b[k] { same = false }
+                k += 1
+            }
+            if same { return i.to_u32() }
+        }
+    }
+    let at = d.strb.len().to_u32()
+    d.strb.push_bytes(b)
+    d.strs.push(StrRef { at, len: b.len().to_u32() })
+    n.to_u32()
+}
+
+fn texty(o: Op) -> bool { o.kind == K_MARK && o.key == 5 || o.kind == K_SET && (o.key == 3 || o.key == 5) }
+
+fn put_ranges(mut d: Doc, a: u32, n: u32) {
+    for i in a..a + n {
+        let g = d.rng[i]
+        let p = g.slot
+        let e = g.slot + g.len
+        while p < e {
+            let s = span_of(d, p)
+            let q = if s.slot + s.len < e { s.slot + s.len } else { e }
+            put(mut d.out8, s.cl + 1)
+            put(mut d.out8, s.lam + p - s.slot)
+            put(mut d.out8, q - p)
+            p = q
+        }
+    }
+    d.out8.push(0)
+}
+
+fn put_op(mut d: Doc, i: u32, lam0: u32, t0: u32) {
+    let o = d.ops[i]
+    let near = false
+    if o.kind == K_INS && o.b != NONE {
+        let s = span_of(d, o.b)
+        near = s.cl == o.cl && s.lam + o.b - s.slot + 1 == o.lam
+    }
+    d.out8.push(o.kind | o.key << 2 | (if near { 64 } else { 0 }))
+    put(mut d.out8, o.cl)
+    put(mut d.out8, zig(o.lam, lam0))
+    put(mut d.out8, zig(o.t, t0))
+    if o.kind == K_INS {
+        if !near { put_ref(mut d, o.b) }
+        put_ref(mut d, o.c)
+        put(mut d.out8, o.len)
+        let p = o.a
+        let e = o.a + o.len
+        while p < e {
+            let q = short_run(d.text, p.to_u64(), e.to_u64()).to_u32()
+            if q > p {
+                add_narrow(mut d.out8, d.text[p.to_u64()..q.to_u64()])
+                p = q
+                continue
+            }
+            let c = d.text[p].to_u32()
+            put(mut d.out8, c)
+            if c == 0x1e {
+                let b = blk_at(d, p)
+                let x = d.blks[b].init
+                let y = d.blks[b].idata
+                put(mut d.out8, x)
+                put_str(mut d, y)
+            }
+            p += 1
+        }
+        return
+    }
+    if texty(o) { put_str(mut d, o.val) } else { put(mut d.out8, o.val) }
+    if o.kind == K_SET && o.key == 5 {
+        put_str(mut d, o.c)
+        return
+    }
+    if o.kind == K_MARK {
+        d.out8.push(o.c.to_u8())
+        put_ref(mut d, o.a)
+        put_ref(mut d, o.b)
+    } else {
+        put_ranges(mut d, o.a, o.rn)
+    }
+}
+
+fn head(mut d: Doc, start: Vec<u32>, n: u32) {
+    d.out8.clear()
+    d.out8.push(1)
+    put(mut d.out8, d.clients.len().to_u32())
+    for c in 0..d.clients.len() {
+        put(mut d.out8, d.clients[c].gid)
+        put(mut d.out8, start[c])
+    }
+    put(mut d.out8, n)
+}
+
+/// Every op from log index `from` on; only this copy's own when `mine`.
+pub fn encode(mut d: Doc, from: u32, mine: bool) {
+    let cnt: Vec<u32> = Vec.filled(d.clients.len(), 0)
+    let n: u32 = 0
+    let e = d.ops.len().to_u32()
+    for i in from..e {
+        let c = d.ops[i].cl
+        if mine && c != 0 { continue }
+        cnt[c] += 1
+        n += 1
+    }
+    let start: Vec<u32> = []
+    for c in 0..d.clients.len() { start.push(if cnt[c] > 0 { d.clients[c].nops - cnt[c] } else { 0 }) }
+    head(mut d, start, n)
+    let lam: u32 = 0
+    let t: u32 = 0
+    for i in from..e {
+        if mine && d.ops[i].cl != 0 { continue }
+        put_op(mut d, i, lam, t)
+        lam = d.ops[i].lam
+        t = d.ops[i].t
+    }
+}
+
+/// Every op the other side lacks, given how many it has from each author as (gid, count) pairs.
+pub fn encode_vv(mut d: Doc, vv: [u32]) {
+    let have: Vec<u32> = []
+    for c in 0..d.clients.len() {
+        let k: u32 = 0
+        let i: u64 = 0
+        while i + 1 < vv.len() {
+            if vv[i] == d.clients[c].gid { k = vv[i + 1] }
+            i += 2
+        }
+        have.push(k)
+    }
+    let n: u32 = 0
+    for c in 0..d.clients.len() { if d.clients[c].nops > have[c] { n += d.clients[c].nops - have[c] } }
+    head(mut d, have, n)
+    let seen: Vec<u32> = Vec.filled(d.clients.len(), 0)
+    let lam: u32 = 0
+    let t: u32 = 0
+    for i in 0..d.ops.len().to_u32() {
+        let c = d.ops[i].cl
+        seen[c] += 1
+        if seen[c] <= have[c] { continue }
+        put_op(mut d, i, lam, t)
+        lam = d.ops[i].lam
+        t = d.ops[i].t
+    }
+}
+
+fn known(d: Doc, gid: u32) -> u32 {
+    for c in 0..d.clients.len() { if d.clients[c].gid == gid { return c.to_u32() } }
+    NONE
+}
+
+fn client_of(mut d: Doc, gid: u32) -> u32 {
+    let c = known(d, gid)
+    if c != NONE { return c }
+    d.clients.push(Client { gid, spans: [] })
+    (d.clients.len() - 1).to_u32()
+}
+
+fn get_ref(mut d: Doc, mut r: Rd, b: [u8], map: Vec<u32>, mut lost: bool) -> u32 {
+    let c = get(mut r, b)
+    if c == 0 { return NONE }
+    let lam = get(mut r, b)
+    if c.to_u64() > map.len() {
+        r.bad = true
+        return NONE
+    }
+    let s = if map[c - 1] == NONE { NONE } else { slot_of(d, map[c - 1], lam) }
+    if s == NONE { lost = true }
+    s
+}
+
+fn get_str(mut d: Doc, mut r: Rd, b: [u8]) -> u32 {
+    let n = get(mut r, b).to_u64()
+    if r.at + n > b.len() {
+        r.bad = true
+        return 0
+    }
+    let id = add_str(mut d, b[r.at..r.at + n])
+    r.at += n
+    id
+}
+
+/// The time at which the character at `slot` was written.
+fn time_of(d: Doc, slot: u32) -> u32 {
+    let s = span_of(d, slot)
+    s.lam + (slot - s.slot)
+}
+
+/// Applies a batch. 0: applied, 1: malformed, 2: something it builds on is missing; ask for a sync.
+pub fn apply(mut d: Doc, b: [u8]) -> u32 {
+    let r = Rd {}
+    if b.len() == 0 || b[0] != 1 { return 1 }
+    r.at = 1
+    let nc = get(mut r, b)
+    if r.bad || nc.to_u64() * 2 > b.len() { return 1 }
+    let gids: Vec<u32> = []
+    let map: Vec<u32> = []
+    let seen: Vec<u32> = []
+    for _ in 0..nc {
+        let gid = get(mut r, b)
+        let start = get(mut r, b)
+        if r.bad { return 1 }
+        let c = known(d, gid)
+        if start > (if c == NONE { 0 } else { d.clients[c].nops }) { return 2 }
+        map.push(c)
+        gids.push(gid)
+        seen.push(start)
+    }
+    let n = get(mut r, b)
+    if r.bad { return 1 }
+    let live = d.ops.len().to_u32()
+    goto(mut d, live)
+    let sa = slot_at(d, d.ab, d.ao)
+    let sf = slot_at(d, d.fb, d.fo)
+    let lam: u32 = 0
+    let t: u32 = 0
+    let code: u32 = 0
+    for _ in 0..n {
+        if r.at >= b.len() {
+            code = 1
+            break
+        }
+        let h = b[r.at].to_u32()
+        r.at += 1
+        let kind = (h & 3).to_u8()
+        let key = (h >> 2 & 15).to_u8()
+        let ci = get(mut r, b)
+        lam = zag(get(mut r, b), lam)
+        t = zag(get(mut r, b), t)
+        if r.bad || ci >= nc {
+            code = 1
+            break
+        }
+        // An author becomes known with its first edit, not by being named.
+        if map[ci] == NONE { map[ci] = client_of(mut d, gids[ci]) }
+        let cl = map[ci]
+        let fresh = seen[ci] >= d.clients[cl].nops
+        // Nothing here comes from a trusted hand. Times only go forward and stay far from the edge.
+        if lam == 0 || fresh && (lam <= d.clients[cl].last || lam > LATE) {
+            code = 1
+            break
+        }
+        if fresh && lam.to_u64() > d.text.len() + d.ops.len() {
+            code = 2
+            break
+        }
+        seen[ci] += 1
+        let lost = false
+        let op = Op { kind, key, cl, lam, t, ..Op.default() }
+        if kind == K_INS {
+            let ol = if h & 64 != 0 { slot_of(d, cl, lam - 1) } else { get_ref(mut d, mut r, b, map, mut lost) }
+            let orr = get_ref(mut d, mut r, b, map, mut lost)
+            let len = get(mut r, b)
+            if ol == NONE { lost = true }
+            // Nobody can write next to a character that did not exist yet.
+            if fresh && !lost && (time_of(d, ol) >= lam || orr != NONE && time_of(d, orr) >= lam) { r.bad = true }
+            let from = d.text.len().to_u32()
+            d.fa.clear()
+            let left = len
+            while left > 0 {
+                let most = if left.to_u64() < b.len() - r.at { r.at + left.to_u64() } else { b.len() }
+                let to = short_bytes(b, r.at, most)
+                if to > r.at {
+                    add_wide(mut d.text, b[r.at..to])
+                    left -= (to - r.at).to_u32()
+                    r.at = to
+                    continue
+                }
+                left -= 1
+                let c = get(mut r, b)
+                if r.bad { break }
+                d.text.push(c.to_u16())
+                if c == 0x1e {
+                    let x = get(mut r, b)
+                    let y = get_str(mut d, mut r, b)
+                    if x & 0xff > 15 || x >> 8 & 0xff > 8 { r.bad = true }
+                    d.fa.push(x)
+                    d.fa.push(y)
+                }
+            }
+            if r.bad || lost || !fresh || len == 0 {
+                d.text.truncate(from.to_u64())
+                if !fresh { continue }
+                code = if lost { 2 } else { 1 }
+                break
+            }
+            let gid = d.clients[cl].gid
+            let (q, i) = integrate(mut d, ol, orr, gid)
+            if q == NONE {
+                d.text.truncate(from.to_u64())
+                code = 1
+                break
+            }
+            let _ = log(mut d, Op { a: from, b: ol, c: orr, len, ..op })
+            add_span(mut d, Span { slot: from, len, cl, lam })
+            place(mut d, q, i, Run { slot: from, len, lam, cl, ol, orr, vis: 0, st: 0, fl: 0 })
+            continue
+        }
+        let val = if texty(op) { get_str(mut d, mut r, b) } else { get(mut r, b) }
+        if kind == 0 || !fits(kind, key, val) {
+            code = 1
+            break
+        }
+        if kind == K_MARK {
+            let c = if r.at < b.len() { b[r.at].to_u32() } else { 0 }
+            r.at += 1
+            let a = get_ref(mut d, mut r, b, map, mut lost)
+            let z = get_ref(mut d, mut r, b, map, mut lost)
+            if !fresh { continue }
+            if r.bad || lost || a == NONE || (c == 1) != stops(key.to_u32()) || c > 1 || c == 1 && z == NONE {
+                code = if lost { 2 } else { 1 }
+                break
+            }
+            if place_key(d, a) > place_key(d, z) || d.styles.len() > MANY {
+                code = 1
+                break
+            }
+            let o = log(mut d, Op { a, b: z, c, val, ..op })
+            apply_mark(mut d, o)
+            continue
+        }
+        if kind == K_SET && key == 5 {
+            let mk = get_str(mut d, mut r, b)
+            if r.bad || mk == 0 {
+                code = 1
+                break
+            }
+            if fresh {
+                let o = log(mut d, Op { c: mk, val, ..op })
+                apply_set(mut d, o)
+            }
+            continue
+        }
+        let a = d.rng.len().to_u32()
+        let sum: u64 = 0
+        loop {
+            let c = get(mut r, b)
+            if c == 0 || r.bad { break }
+            let l = get(mut r, b)
+            let k = get(mut r, b)
+            sum += k.to_u64()
+            if c > nc || l > LATE || sum > d.text.len() {
+                r.bad = true
+                break
+            }
+            let p = l
+            while p < l + k {
+                let s = if map[c - 1] == NONE { NONE } else { slot_of(d, map[c - 1], p) }
+                if s == NONE {
+                    lost = true
+                    break
+                }
+                if s == 0 && kind == K_VIS {
+                    // The first block belongs to every copy and cannot be taken away.
+                    p += 1
+                    continue
+                }
+                let sp = span_of(d, s)
+                let room = sp.slot + sp.len - s
+                let w = if room < l + k - p { room } else { l + k - p }
+                d.rng.push(Rng { slot: s, len: w })
+                p += w
+            }
+        }
+        if r.bad || lost || !fresh {
+            d.rng.truncate(a.to_u64())
+            if !fresh { continue }
+            code = if lost { 2 } else { 1 }
+            break
+        }
+        let o = log(mut d, Op { a, rn: d.rng.len().to_u32() - a, val, ..op })
+        if kind == K_VIS { run_vis(mut d, o) } else { apply_set(mut d, o) }
+    }
+    settle(mut d)
+    select_slots(mut d, sa, sf)
+    d.gkind = 0
+    code
+}

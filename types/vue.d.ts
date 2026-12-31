@@ -1,0 +1,14 @@
+import type { DefineComponent } from 'vue';
+import type { Editor, Extension, TiptapNode } from './rubric.js';
+
+/** `<Rubric :content="md" @change="save" />`. Emits `ready` and `change` with the editor, `ops` with bytes. */
+export const Rubric: DefineComponent<{
+  content?: string | TiptapNode;
+  placeholder?: string;
+  extensions?: Extension[];
+  editable?: boolean;
+  wasm?: string | URL;
+  onReady?: (editor: Editor) => void;
+  onChange?: (editor: Editor) => void;
+  onOps?: (bytes: Uint8Array) => void;
+}>;

@@ -1,0 +1,244 @@
+import type { Comment } from './extras.js';
+
+export type BlockType =
+  | 'paragraph'
+  | 'heading1'
+  | 'heading2'
+  | 'heading3'
+  | 'bullet'
+  | 'number'
+  | 'todo'
+  | 'quote'
+  | 'code'
+  | 'rule'
+  | 'row'
+  | 'image'
+  | 'callout'
+  | 'embed'
+  | 'toggle';
+export type MarkType =
+  'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'highlight' | 'script' | 'color' | 'size';
+export interface TiptapNode {
+  type: string;
+  attrs?: Record<string, any>;
+  content?: TiptapNode[];
+  marks?: { type: string; attrs?: Record<string, any> }[];
+  text?: string;
+}
+export type Engine = WebAssembly.Module;
+
+export const TYPES: BlockType[];
+export const MARKS: MarkType[];
+export const INKS: string[];
+export const SIZES: string[];
+/** Loads and compiles `rubric.wasm`. One engine serves any number of editors. */
+export function loadEngine(url?: string | URL): Promise<Engine>;
+
+export interface State {
+  anchor: number;
+  anchorOffset: number;
+  focus: number;
+  focusOffset: number;
+  from: number;
+  fromOffset: number;
+  to: number;
+  toOffset: number;
+  /** The version on screen, and how many there are. */
+  version: number;
+  versions: number;
+  undos: number;
+  redos: number;
+  blocks: number;
+  chars: number;
+  words: number;
+  /** Index into `TYPES` of the block with the caret. */
+  type: number;
+  empty: boolean;
+}
+export interface BlockInfo {
+  type: number;
+  indent: number;
+  flag: number;
+  data: number;
+  length: number;
+  live: boolean;
+  align: number;
+  folded: boolean;
+}
+export interface Place {
+  id: number;
+  offset: number;
+  shown: boolean;
+}
+export type Pin = [author: number, time: number, author: number, time: number];
+
+/** A document without a page. Works in browsers, workers and Node. */
+export class Doc {
+  constructor(engine: Engine, author?: number);
+  readonly author: number;
+  state(): State;
+  info(id: number): BlockInfo | null;
+  describe(id: number): {
+    type: number;
+    indent: number;
+    flag: number;
+    data: number;
+    align: number;
+    text: string;
+    spans: Uint32Array;
+  };
+  /** The visible words of a block, and the same in pieces with their marks. */
+  text(id: number): string;
+  rich(id: number): { s: string; marks: Record<string, number> }[];
+  /** The block at a row, and the row of a block. */
+  at(row: number): number;
+  row(id: number): number;
+  next(id: number): number | null;
+  prev(id: number): number | null;
+  /** The next (1) or previous (-1) block that is not inside a closed toggle. */
+  seen(id: number, dir: 1 | -1): number | null;
+  select(anchor: number, anchorOffset: number, focus?: number, focusOffset?: number): void;
+  selectAll(): void;
+  insert(text: string, typing?: 0 | 1): void;
+  enter(): void;
+  remove(back?: boolean): void;
+  markdown(md: string): void;
+  after(id: number): number;
+  /** Moves the selected blocks before block `id`, or to the end. */
+  moveTo(id: number | null): void;
+  removeBlocks(): void;
+  mark(name: MarkType, value?: number): void;
+  markAt(name: MarkType): number;
+  clearMarks(): void;
+  /** 0 type, 1 indent, 2 flag, 3 data, 4 alignment. */
+  setAttr(key: 0 | 1 | 2 | 3 | 4, value: number, mode?: number): void;
+  intern(s: string): number;
+  string(id: number): string;
+  /** Everything `f` does becomes one undo step. */
+  group(f: () => void): void;
+  undo(): boolean;
+  redo(): boolean;
+  /** Every match as block, offset, block, offset and so on. */
+  find(text: string, exact?: boolean): Uint32Array;
+  /** The headings as block, level. The changed blocks. Letters by author. */
+  list(name: 'outline' | 'changes' | 'authors'): number[];
+  replaceAll(find: string, by: string, exact?: boolean): number;
+  export(format?: 'text' | 'html' | 'markdown', selection?: boolean): string;
+  /** Small values that sync, merge and travel in time with the text. */
+  put(key: string, value: unknown): void;
+  map(prefix?: string): Map<string, any>;
+  /** Edits from version `from` on. `mine` keeps only this copy's own. */
+  since(from?: number, mine?: boolean): Uint8Array;
+  have(): number[];
+  missing(have: number[]): Uint8Array;
+  /** 0 applied, 1 malformed, 2 needs edits that have not arrived. */
+  apply(bytes: Uint8Array): 0 | 1 | 2;
+  merge(other: Doc): 0 | 1 | 2;
+  fork(author?: number): Doc;
+  goto(version: number | null): void;
+  restore(version: number): void;
+  compare(version: number | null): void;
+  review(keep: boolean): void;
+  log(from?: number): { kind: number; author: number; time: number; size: number }[];
+  pin(): Pin;
+  findPin(author: number, time: number): Place | null;
+}
+
+export interface At {
+  id: number;
+  off: number;
+  type: number;
+  base: number;
+}
+export interface Extension {
+  keys?: Record<string, (editor: Editor) => unknown>;
+  rules?: { match: RegExp; start?: boolean | 'any'; run(editor: Editor, match: RegExpMatchArray, at: At): unknown }[];
+  commands?: Record<string, (editor: Editor, ...args: any[]) => unknown>;
+  /** Blocks of your own. Return the element, and call `update` to change the block's data. */
+  embeds?: Record<string, (data: any, update: (next: object) => void, editor: Editor) => Node>;
+  /** Objects inside a line. Draw into `element`. */
+  atoms?: Record<string, (element: HTMLElement, value: string, editor: Editor) => void>;
+  onChange?(editor: Editor): void;
+  onSelect?(editor: Editor): void;
+  setup?(editor: Editor): void;
+}
+export interface EditorOptions {
+  /** Becomes the scroller, so give it a height. */
+  element: HTMLElement;
+  engine: Engine;
+  /** Markdown, HTML, or Tiptap JSON. */
+  content?: string | TiptapNode;
+  doc?: Doc;
+  author?: number;
+  editable?: boolean;
+  placeholder?: string;
+  extensions?: Extension[];
+}
+export interface Events {
+  change: Editor;
+  select: Editor;
+  draw: Editor;
+  focus: Editor;
+  blur: Editor;
+  /** The version now on screen, or null for the latest. */
+  past: number | null;
+  /** Nothing comes after this one. */
+  destroy: Editor;
+  /** What a model call could not do. */
+  failed: unknown;
+  ops: Uint8Array;
+  save: Uint8Array[];
+  timed: number;
+  recovered: unknown;
+  comment: Comment;
+  atom: { id: number; off: number; el: HTMLElement };
+  online: boolean;
+}
+export class Editor {
+  constructor(options: EditorOptions);
+  readonly doc: Doc;
+  readonly state: State;
+  readonly root: HTMLElement;
+  readonly scroller: HTMLElement;
+  /** The version on screen when it is an old one. */
+  readonly past: number | null | undefined;
+  use(extension: Extension): this;
+  on<K extends keyof Events>(name: K, f: (x: Events[K]) => void): () => void;
+  exec(command: string, ...args: any[]): unknown;
+  run(f: (doc: Doc) => void, options?: { reveal?: boolean; focus?: boolean }): void;
+  setContent(content: string | TiptapNode): void;
+  getJSON(): TiptapNode;
+  getHTML(): string;
+  getMarkdown(): string;
+  getText(): string;
+  receive(bytes: Uint8Array): 0 | 1 | 2;
+  merge(bytes: Uint8Array): 0 | 1 | 2;
+  /** Tells `save` listeners now what they would hear in a moment. */
+  save(): void;
+  goto(version: number | null): void;
+  restore(version: number): void;
+  search(text: string, exact?: boolean): number;
+  hit(step: 1 | -1): number;
+  /** Shows someone else's caret. `null` takes it away. */
+  peer(key: string, peer: { pin: Pin; name?: string; color?: string } | null): void;
+  focus(where?: 'end'): void;
+  destroy(): void;
+}
+
+/** An editor without a page, for servers and workers. */
+export class Desk {
+  constructor(options: { engine?: Engine; doc?: Doc; content?: string | TiptapNode; author?: number });
+  readonly doc: Doc;
+  readonly state: State;
+  on(name: 'change' | 'select' | 'ops' | 'online' | 'failed', f: (x: any) => void): () => void;
+  run(f: (doc: Doc) => void): void;
+  setContent(content: string | TiptapNode): void;
+  getJSON(): TiptapNode;
+  getHTML(): string;
+  getMarkdown(): string;
+  getText(): string;
+  receive(bytes: Uint8Array): 0 | 1 | 2;
+  merge(bytes: Uint8Array): 0 | 1 | 2;
+  peer(key: string, peer: { pin: Pin; name?: string; color?: string } | null): void;
+  destroy(): void;
+}

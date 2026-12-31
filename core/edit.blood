@@ -1,0 +1,392 @@
+/// What a person can do: every command works on the current selection and forms one undo step.
+namespace rubric
+
+@derive(Copy)
+pub struct Sel { b1: u32, o1: u32, b2: u32, o2: u32, empty: bool }
+
+pub fn ordered(d: Doc) -> Sel {
+    let empty = d.ab == d.fb && d.ao == d.fo
+    let fwd = if d.ab == d.fb { d.ao <= d.fo } else { row_of(d, d.ab) < row_of(d, d.fb) }
+    if fwd { Sel { b1: d.ab, o1: d.ao, b2: d.fb, o2: d.fo, empty } } else { Sel { b1: d.fb, o1: d.fo, b2: d.ab, o2: d.ao, empty } }
+}
+
+pub fn caret(mut d: Doc, b: u32, o: u32) {
+    d.ab = b
+    d.ao = o
+    d.fb = b
+    d.fo = o
+}
+
+pub fn select(mut d: Doc, ab: u32, ao: u32, fb: u32, fo: u32) {
+    if ab.to_u64() >= d.blks.len() || fb.to_u64() >= d.blks.len() || !d.blks[ab].up || !d.blks[fb].up { return }
+    if ab == d.ab && ao == d.ao && fb == d.fb && fo == d.fo { return }
+    d.ab = ab
+    d.ao = if ao > d.blks[ab].vlen { d.blks[ab].vlen } else { ao }
+    d.fb = fb
+    d.fo = if fo > d.blks[fb].vlen { d.blks[fb].vlen } else { fo }
+    d.want = false
+    d.gkind = 0
+}
+
+@inline
+pub fn kind_of(d: Doc, b: u32) -> u32 { d.blks[b].a[0] }
+
+/// A block with no text of its own.
+@inline
+pub fn atomic(t: u32) -> bool { t == T_RULE || t == T_IMAGE || t == T_EMBED }
+
+@inline
+fn listy(t: u32) -> bool { t == T_BULLET || t == T_NUM || t == T_TODO }
+
+/// Collects the visible slots of block `b` between two offsets into `d.vr`.
+fn pick(mut d: Doc, b: u32, from: u32, to: u32, cells: bool) {
+    let o: u32 = 0
+    let i: u64 = 0
+    while i < d.blks[b].runs.len() && o < to {
+        let r = d.blks[b].runs[i]
+        i += 1
+        if !r.shown() { continue }
+        let e = o + r.len
+        if e > from {
+            let x = if from > o { from - o } else { 0 }
+            let y = if to < e { to - o } else { r.len }
+            if cells {
+                vr_add(mut d, r.slot + x, y - x)
+            } else {
+                for k in x..y { if d.text[r.slot + k] != US { vr_add(mut d, r.slot + k, 1) } }
+            }
+        }
+        o = e
+    }
+}
+
+/// Hides everything in the selection and leaves the caret at its start.
+fn erase(mut d: Doc) {
+    let s = ordered(d)
+    if s.empty { return }
+    let r1 = kind_of(d, s.b1) == T_ROW
+    if s.b1 == s.b2 {
+        pick(mut d, s.b1, s.o1, s.o2, !r1)
+    } else {
+        let r2 = kind_of(d, s.b2) == T_ROW
+        pick(mut d, s.b1, s.o1, NONE, !r1)
+        let c = cur_at(d, s.b1)
+        while step(mut c, d) {
+            let b = c.blk(d)
+            let m = d.blks[b].m.slot
+            if b == s.b2 {
+                if !r1 && !r2 { vr_add(mut d, m, 1) }
+                pick(mut d, b, 0, s.o2, !r2)
+                break
+            }
+            vr_add(mut d, m, 1)
+            pick(mut d, b, 0, NONE, true)
+        }
+    }
+    put_vis(mut d, 0)
+    settle(mut d)
+    caret(mut d, s.b1, s.o1)
+}
+
+fn one_blk(mut d: Doc, b: u32) {
+    let m = d.blks[b].m.slot
+    d.vr.clear()
+    d.vr.push(Rng { slot: m, len: 1 })
+}
+
+fn attr(mut d: Doc, b: u32, key: u32, val: u32) {
+    if d.blks[b].a[key] == val { return }
+    one_blk(mut d, b)
+    put_set(mut d, key, val)
+}
+
+/// The style the next typed character gets.
+pub fn style_here(mut d: Doc) -> Style {
+    let s = slot_at(d, d.fb, d.fo)
+    let (b, i) = gap_after(mut d, s)
+    let n = d.styles.len()
+    let st = gap_style(mut d, b, i)
+    tidy(mut d, b)
+    let s = d.styles[st]
+    // Asking must not leave a new style behind.
+    d.styles.truncate(n)
+    d.smap.truncate(n)
+    d.sgen.truncate(n)
+    s
+}
+
+/// Types text, or drops in a fragment whose blocks are described by `attrs`.
+pub fn insert(mut d: Doc, src: [u16], attrs: [u32], kind: u32) {
+    tx(mut d, kind)
+    erase(mut d)
+    if src.len() == 0 {
+        done(mut d)
+        return
+    }
+    if atomic(kind_of(d, d.fb)) && src[0] != RS { split_to(mut d, T_PARA, 0) }
+    let from = d.text.len().to_u32()
+    let ol = slot_at(d, d.fb, d.fo)
+    add16(mut d.text, src)
+    d.fa.clear()
+    for i in 0..attrs.len() { d.fa.push(attrs[i]) }
+    let _ = put_text(mut d, from, ol)
+    let last = d.text.len().to_u32() - 1
+    // A block's marker has no style of its own, so a lone one leaves the chosen style for the next letter.
+    if d.want && d.text[last] != RS {
+        let st = d.styles[d.blks[d.owner[last]].runs[find_run(d.blks[d.owner[last]].runs, last, 0)].st]
+        for k in 0u32..12u32 { if st.val[k] != d.wantv[k] { put_mark(mut d, from, last, k, d.wantv[k]) } }
+        d.want = false
+    }
+    settle(mut d)
+    let (b, o) = resolve(d, last)
+    caret(mut d, b, o)
+    done(mut d)
+}
+
+/// Starts a new block of type `t` at the caret; the text after the caret goes with it.
+fn split_to(mut d: Doc, t: u32, indent: u32) {
+    let from = d.text.len().to_u32()
+    let ol = slot_at(d, d.fb, d.fo)
+    d.text.push(RS)
+    d.fa.clear()
+    d.fa.push(t | indent << 8)
+    d.fa.push(0)
+    let _ = put_text(mut d, from, ol)
+    settle(mut d)
+    caret(mut d, d.owner[from], 0)
+}
+
+pub fn enter(mut d: Doc) {
+    tx(mut d, 0)
+    erase(mut d)
+    let b = d.fb
+    let t = kind_of(d, b)
+    let ind = d.blks[b].a[1]
+    let n = d.blks[b].vlen
+    if t == T_CODE || t == T_ROW {
+        let from = d.text.len().to_u32()
+        let ol = slot_at(d, b, d.fo)
+        d.text.push(0x0a)
+        let _ = put_text(mut d, from, ol)
+        settle(mut d)
+        caret(mut d, b, d.fo + 1)
+    } else if n == 0 && (listy(t) || t == T_QUOTE || t == T_CALLOUT) {
+        if ind > 0 { attr(mut d, b, A_INDENT, ind - 1) } else { attr(mut d, b, A_TYPE, T_PARA) }
+    } else if t == T_TOGGLE && n > 0 {
+        // What you write under a toggle belongs inside it.
+        attr(mut d, b, A_FLAG, 0)
+        split_to(mut d, T_PARA, if ind < 8 { ind + 1 } else { 8 })
+    } else if n == 0 && t == T_TOGGLE {
+        attr(mut d, b, A_TYPE, T_PARA)
+    } else if n == 0 && t == T_PARA && ind > 0 {
+        attr(mut d, b, A_INDENT, ind - 1)
+    } else if t >= 1 && t <= 3 && d.fo == 0 && n > 0 {
+        split_to(mut d, t, ind)
+        attr(mut d, b, A_TYPE, T_PARA)
+    } else {
+        let keep = listy(t) || t == T_QUOTE || t == T_CALLOUT || t >= 1 && t <= 3 && d.fo < n
+        split_to(mut d, if keep { t } else { T_PARA }, ind)
+    }
+    done(mut d)
+}
+
+/// Deletes the selection. With a caret, acts at a block edge: `back` joins backwards.
+pub fn remove(mut d: Doc, back: bool) {
+    tx(mut d, 2)
+    let s = ordered(d)
+    if !s.empty {
+        erase(mut d)
+        done(mut d)
+        return
+    }
+    let b = d.fb
+    let t = kind_of(d, b)
+    if back {
+        if d.fo > 0 || t == T_ROW { return done(mut d) }
+        if d.blks[b].a[1] > 0 {
+            attr(mut d, b, A_INDENT, d.blks[b].a[1] - 1)
+        } else if t != T_PARA {
+            attr(mut d, b, A_TYPE, T_PARA)
+        } else {
+            let p = prev_blk(d, b)
+            if p == NONE { return done(mut d) }
+            join(mut d, p, b)
+        }
+    } else {
+        if d.fo < d.blks[b].vlen || t == T_ROW { return done(mut d) }
+        let n = next_blk(d, b)
+        if n == NONE { return done(mut d) }
+        join(mut d, b, n)
+    }
+    done(mut d)
+}
+
+fn join(mut d: Doc, p: u32, x: u32) {
+    let pt = kind_of(d, p)
+    let xt = kind_of(d, x)
+    if pt == T_ROW || xt == T_ROW {
+        if pt == T_ROW && d.blks[x].vlen == 0 && xt != T_ROW { one_blk(mut d, x) } else if xt == T_ROW && d.blks[p].vlen == 0 && p != 0 { one_blk(mut d, p) } else {
+            caret(mut d, p, d.blks[p].vlen)
+            return
+        }
+        let to = if d.vr[0].slot == d.blks[x].m.slot { p } else { x }
+        put_vis(mut d, 0)
+        settle(mut d)
+        caret(mut d, to, if to == p { d.blks[p].vlen } else { 0 })
+        return
+    }
+    if atomic(pt) && p != 0 {
+        one_blk(mut d, p)
+        put_vis(mut d, 0)
+        settle(mut d)
+        caret(mut d, if d.blks[x].up { x } else { d.owner[d.blks[x].m.slot] }, 0)
+        return
+    }
+    let at = d.blks[p].vlen
+    if at == 0 || atomic(pt) {
+        let v = d.blks[x].a
+        for k in 0u32..5u32 { attr(mut d, p, k, v[k]) }
+    }
+    one_blk(mut d, x)
+    put_vis(mut d, 0)
+    settle(mut d)
+    caret(mut d, p, at)
+}
+
+/// Takes the selected blocks out whole.
+pub fn remove_blocks(mut d: Doc) {
+    tx(mut d, 0)
+    let s = ordered(d)
+    let nx = next_blk(d, s.b2)
+    let pv = prev_blk(d, s.b1)
+    let c = cur_at(d, s.b1)
+    loop {
+        let b = c.blk(d)
+        if b != 0 {
+            let m = d.blks[b].m.slot
+            vr_add(mut d, m, 1)
+        }
+        pick(mut d, b, 0, NONE, true)
+        if b == s.b2 || !step(mut c, d) { break }
+    }
+    put_vis(mut d, 0)
+    settle(mut d)
+    if s.b1 == 0 {
+        caret(mut d, 0, 0)
+        for k in 0u32..5u32 { attr(mut d, 0, k, 0) }
+        if nx != NONE && kind_of(d, nx) != T_ROW { join(mut d, 0, nx) }
+        settle(mut d)
+        caret(mut d, 0, 0)
+    } else if nx != NONE {
+        caret(mut d, nx, 0)
+    } else {
+        caret(mut d, pv, d.blks[pv].vlen)
+    }
+    done(mut d)
+}
+
+/// Whether every selected character has mark `key`; the value in the low bits.
+pub fn mark_at(mut d: Doc, key: u32) -> u32 {
+    let s = ordered(d)
+    if s.empty {
+        if d.want { return d.wantv[key] }
+        return style_here(mut d).val[key]
+    }
+    let c = cur_at(d, s.b1)
+    let v = NONE
+    loop {
+        let b = c.blk(d)
+        let o: u32 = 0
+        for j in 0..d.blks[b].runs.len() {
+            let r = d.blks[b].runs[j]
+            if !r.shown() { continue }
+            let e = o + r.len
+            if (b != s.b1 || e > s.o1) && (b != s.b2 || o < s.o2) {
+                let x = d.styles[r.st].val[key]
+                if x == 0 || v != NONE && v != x { return 0 }
+                v = x
+            }
+            o = e
+        }
+        if b == s.b2 || !step(mut c, d) { break }
+    }
+    if v == NONE { 0 } else { v }
+}
+
+/// First visible slot after offset `o` of block `b`, or the next block's marker.
+fn slot_from(d: Doc, b: u32, o: u32) -> u32 {
+    if o < d.blks[b].vlen { return slot_at(d, b, o + 1) }
+    let n = next_blk(d, b)
+    if n == NONE { slot_at(d, b, o) } else { d.blks[n].m.slot }
+}
+
+pub fn mark(mut d: Doc, key: u32, val: u32) {
+    let s = ordered(d)
+    if s.empty {
+        if !d.want { d.wantv = style_here(mut d).val }
+        d.want = true
+        d.wantv[key] = val
+        return
+    }
+    tx(mut d, 0)
+    let a = slot_from(d, s.b1, s.o1)
+    let z = slot_at(d, s.b2, s.o2)
+    put_mark(mut d, a, z, key, val)
+    done(mut d)
+}
+
+/// Clears every mark in the selection.
+pub fn plain(mut d: Doc) {
+    let s = ordered(d)
+    if s.empty { return }
+    tx(mut d, 0)
+    for k in 0u32..12u32 {
+        let a = slot_from(d, s.b1, s.o1)
+        let z = slot_at(d, s.b2, s.o2)
+        put_mark(mut d, a, z, k, 0)
+    }
+    done(mut d)
+}
+
+/// Sets an attribute on every selected block. `rel` 1 and 2 move an indent up or down.
+pub fn set(mut d: Doc, key: u32, val: u32, rel: u32) {
+    tx(mut d, 0)
+    let s = ordered(d)
+    if rel == 0 {
+        let c = cur_at(d, s.b1)
+        loop {
+            let b = c.blk(d)
+            if d.blks[b].a[key] != val && (key != A_TYPE || kind_of(d, b) != T_ROW || s.b1 == s.b2) {
+                let m = d.blks[b].m.slot
+                vr_add(mut d, m, 1)
+            }
+            if b == s.b2 || !step(mut c, d) { break }
+        }
+        put_set(mut d, key, val)
+    } else {
+        for lv in 0u32..9u32 {
+            let c = cur_at(d, s.b1)
+            let from = if rel == 1 { 8 - lv } else { lv }
+            if rel == 1 && from == 8 || rel == 2 && from == 0 { continue }
+            loop {
+                let b = c.blk(d)
+                if d.blks[b].a[key] == from {
+                    let m = d.blks[b].m.slot
+                    vr_add(mut d, m, 1)
+                }
+                if b == s.b2 || !step(mut c, d) { break }
+            }
+            put_set(mut d, key, if rel == 1 { from + 1 } else { from - 1 })
+        }
+    }
+    done(mut d)
+}
+
+/// Puts marks on text that was just inserted at slot `from`, as (start, end, key, value).
+pub fn insert_marks(mut d: Doc, from: u32, marks: [u32]) {
+    let i: u64 = 0
+    while i + 3 < marks.len() {
+        if marks[i + 1] > marks[i] { put_mark(mut d, from + marks[i], from + marks[i + 1] - 1, marks[i + 2], marks[i + 3]) }
+        i += 4
+    }
+}

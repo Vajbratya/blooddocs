@@ -1,0 +1,134 @@
+{
+  "name": "rubric-editor",
+  "version": "0.3.0",
+  "description": "A rich text editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./web/rubric.js",
+  "types": "./types/rubric.d.ts",
+  "sideEffects": [
+    "./web/element.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/rubric.d.ts",
+      "default": "./web/rubric.js"
+    },
+    "./extras": {
+      "types": "./types/extras.d.ts",
+      "default": "./web/extras.js"
+    },
+    "./docx": {
+      "types": "./types/docx.d.ts",
+      "default": "./web/docx.js"
+    },
+    "./sync": {
+      "types": "./types/sync.d.ts",
+      "default": "./web/sync.js"
+    },
+    "./react": {
+      "types": "./types/react.d.ts",
+      "default": "./web/react.js"
+    },
+    "./vue": {
+      "types": "./types/vue.d.ts",
+      "default": "./web/vue.js"
+    },
+    "./svelte": {
+      "types": "./types/svelte.d.ts",
+      "default": "./web/svelte.js"
+    },
+    "./element": {
+      "types": "./types/element.d.ts",
+      "default": "./web/element.js"
+    },
+    "./server": {
+      "types": "./types/server.d.ts",
+      "default": "./server.js"
+    },
+    "./style.css": "./web/rubric.css",
+    "./rubric.wasm": "./web/rubric.wasm",
+    "./ai": {
+      "types": "./types/ai.d.ts",
+      "default": "./web/ai.js"
+    },
+    "./recipes": {
+      "types": "./types/recipes.d.ts",
+      "default": "./web/recipes.js"
+    }
+  },
+  "bin": {
+    "rubric-editor": "./server.js"
+  },
+  "files": [
+    "web",
+    "!web/thumb.png",
+    "server.js",
+    "types",
+    "core"
+  ],
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "vue": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "start": "node server.js",
+    "build": "./build.sh",
+    "docs": "node docs/build.mjs",
+    "test": "node test/run.mjs",
+    "test:engine": "cd core && blood test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Vajbratya/rubric.git"
+  },
+  "keywords": [
+    "editor",
+    "rich-text",
+    "rich-text-editor",
+    "wysiwyg",
+    "ai",
+    "llm",
+    "crdt",
+    "collaboration",
+    "local-first",
+    "wasm",
+    "webassembly",
+    "blood",
+    "tiptap",
+    "prosemirror",
+    "markdown",
+    "notion"
+  ],
+  "homepage": "https://github.com/Vajbratya/rubric#readme",
+  "bugs": "https://github.com/Vajbratya/rubric/issues",
+  "author": "Vajbratya (https://github.com/Vajbratya)",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/ws": "^8.18.2",
+    "ai": "^7.1.23",
+    "esbuild": "^0.28.2",
+    "katex": "^0.19.6",
+    "playwright": "^1.63.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vue": "^3.5.48"
+  }
+}

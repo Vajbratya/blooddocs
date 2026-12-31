@@ -1,0 +1,9 @@
+# Laid out by hand: the docs print it
+web/recipes.js
+web/tiptap.js
+web/emoji.js
+web/docs.md
+docs
+bench/results-*
+package-lock.json
+README.md

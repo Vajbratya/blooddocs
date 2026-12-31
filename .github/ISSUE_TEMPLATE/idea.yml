@@ -1,0 +1,10 @@
+name: Idea
+description: Something Rubric should do
+labels: [idea]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What are you building, and what is missing?
+    validations:
+      required: true

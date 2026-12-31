@@ -1,0 +1,36 @@
+{
+  "name": "bench",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@lexical/headless": "^0.54.0",
+    "@lexical/history": "^0.54.0",
+    "@lexical/html": "^0.54.0",
+    "@lexical/rich-text": "^0.54.0",
+    "@tiptap/core": "^3.35.4",
+    "@tiptap/pm": "^3.35.4",
+    "@tiptap/starter-kit": "^3.35.4",
+    "binaryen": "^134.0.0",
+    "docx": "^9.23.0",
+    "esbuild": "^0.28.2",
+    "katex": "^0.19.6",
+    "lexical": "^0.54.0",
+    "quill": "^2.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "slate": "^0.148.6",
+    "slate-dom": "^0.148.5",
+    "slate-history": "^0.148.5",
+    "slate-react": "^0.148.2",
+    "svelte": "^5.64.0",
+    "typescript": "^7.1.2",
+    "vue": "^3.5.48"
+  }
+}

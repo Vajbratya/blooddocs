@@ -1,0 +1,531 @@
+/// The WebAssembly surface. A document lives behind a handle; text crosses as UTF-16, the way the
+/// DOM counts it. The host lends the buffers that answers are written to.
+namespace rubric
+
+@export("r_new")
+pub fn r_new(gid: u32) -> u64 {
+    match std.hot.try_box_new(Doc.create(gid)) {
+        .Ok(h) => h
+        .Err(_) => 0
+    }
+}
+
+@export("r_free")
+pub fn r_free(h: u64) { let _ = std.hot.try_box_drop<Doc>(h) }
+
+@export("r_now")
+pub fn r_now(h: u64, t: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.now = if t > d.now { t } else { d.now }
+        0
+    }
+}
+
+/// Everything about the selection: anchor, head, then ordered start and end.
+@export("r_sel")
+pub fn r_sel(h: u64, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let s = ordered(d)
+        out[0] = d.ab
+        out[1] = d.ao
+        out[2] = d.fb
+        out[3] = d.fo
+        out[4] = s.b1
+        out[5] = s.o1
+        out[6] = s.b2
+        out[7] = s.o2
+        out[8] = d.head
+        out[9] = d.ops.len().to_u32()
+        out[10] = d.undo.len().to_u32()
+        out[11] = d.redo.len().to_u32()
+        out[12] = rows(d)
+        out[13] = d.chars.to_u32()
+        out[14] = d.words.to_u32()
+        out[15] = kind_of(d, d.fb)
+        16
+    } ?? 0
+}
+
+@export("r_select")
+pub fn r_select(h: u64, ab: u32, ao: u32, fb: u32, fo: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        select(mut d, ab, ao, fb, fo)
+        0
+    }
+}
+
+@export("r_all")
+pub fn r_all(h: u64) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let l = blk_row(d, rows(d) - 1)
+        let n = d.blks[l].vlen
+        select(mut d, 0, 0, l, n)
+        0
+    }
+}
+
+@export("r_insert")
+pub fn r_insert(h: u64, text: [u16], attrs: [u32], marks: [u32], kind: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let from = d.text.len().to_u32()
+        insert(mut d, text, attrs, kind)
+        if marks.len() > 0 {
+            insert_marks(mut d, d.text.len().to_u32() - text.len().to_u32(), marks)
+            done(mut d)
+        }
+        from
+    } ?? 0
+}
+
+/// Reads Markdown and inserts it at the selection.
+@export("r_md")
+pub fn r_md(h: u64, text: [u16]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let f = markdown(mut d, text)
+        drop_in(mut d, move f)
+        0
+    } ?? 1
+}
+
+/// Inserts a fragment the host built: text with markers, block attributes, marks.
+@export("r_drop")
+pub fn r_drop(h: u64, text: [u16], attrs: [u32], marks: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let f = Frag { t: [], a: [], m: [] }
+        add16(mut f.t, text)
+        for i in 0..attrs.len() { f.a.push(attrs[i]) }
+        for i in 0..marks.len() { f.m.push(marks[i]) }
+        drop_in(mut d, move f)
+        0
+    } ?? 1
+}
+
+/// Makes the commands between `on` 1 and `on` 0 a single undo step.
+@export("r_hold")
+pub fn r_hold(h: u64, on: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.hold = on
+        if on == 0 { forget(mut d) }
+        0
+    }
+}
+
+/// Inserts a fragment whose blocks all start with a marker. Its first block fills the block at the
+/// caret when that one is empty, and joins the line when it is a plain paragraph.
+pub fn drop_in(mut d: Doc, move f: Frag) {
+    if f.t.len() == 0 { return }
+    tx(mut d, 0)
+    erase(mut d)
+    let b = d.fb
+    let t = f.a[0] & 0xff
+    let here = kind_of(d, b)
+    let empty = d.blks[b].vlen == 0
+    let lead = here != T_CODE && here != T_ROW && (empty && !atomic(t) && !atomic(here) || t == T_PARA && !atomic(here))
+    if here == T_CODE || here == T_ROW {
+        // A mark that makes a line a list item only means that at the start of a line.
+        let c = d.text[slot_at(d, d.fb, d.fo)]
+        for i in 1..f.t.len() {
+            if f.t[i] == RS || f.t[i] == US {
+                f.t[i] = if here == T_CODE { 0x0a } else { 0x20 }
+            } else if f.t[i] < 0x09 && (here == T_CODE || c != US && c != RS && c != 0x0a) {
+                f.t[i] = 0x20
+            }
+            c = f.t[i]
+        }
+        f.a.clear()
+        lead = true
+    } else if lead && empty && t != T_PARA {
+        attr(mut d, b, A_TYPE, t)
+        attr(mut d, b, A_INDENT, f.a[0] >> 8 & 0xff)
+        attr(mut d, b, A_FLAG, f.a[0] >> 16 & 0xff)
+        attr(mut d, b, A_ALIGN, f.a[0] >> 24)
+        attr(mut d, b, A_DATA, f.a[1])
+    } else if lead && empty && here == T_PARA {
+        if f.a[0] >> 8 & 0xff != 0 { attr(mut d, b, A_INDENT, f.a[0] >> 8 & 0xff) }
+        if f.a[0] >> 24 != 0 { attr(mut d, b, A_ALIGN, f.a[0] >> 24) }
+    }
+    let skip: u64 = if lead { 1 } else { 0 }
+    let from = d.text.len().to_u32()
+    let ol = slot_at(d, d.fb, d.fo)
+    add16(mut d.text, f.t[skip..f.t.len()])
+    d.fa.clear()
+    for i in skip * 2..f.a.len() { d.fa.push(f.a[i]) }
+    if d.text.len().to_u32() > from {
+        let _ = put_text(mut d, from, ol)
+        let last = d.text.len().to_u32() - 1
+        for i in 0..f.m.len() / 4 {
+            f.m[i * 4] = f.m[i * 4] - skip.to_u32()
+            f.m[i * 4 + 1] = f.m[i * 4 + 1] - skip.to_u32()
+        }
+        insert_marks(mut d, from, f.m)
+        settle(mut d)
+        let (q, o) = resolve(d, last)
+        if atomic(kind_of(d, q)) && next_blk(d, q) == NONE {
+            caret(mut d, q, 0)
+            split_to(mut d, T_PARA, 0)
+        } else {
+            caret(mut d, q, o)
+        }
+    }
+    done(mut d)
+}
+
+@export("r_enter")
+pub fn r_enter(h: u64) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        enter(mut d)
+        0
+    }
+}
+
+@export("r_remove")
+pub fn r_remove(h: u64, back: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        remove(mut d, back == 1)
+        0
+    }
+}
+
+@export("r_cut")
+pub fn r_cut(h: u64) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        remove_blocks(mut d)
+        0
+    }
+}
+
+/// Drops the undo steps, so that the content a document opens with cannot be undone away.
+@export("r_forget")
+pub fn r_forget(h: u64) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.undo.clear()
+        d.redo.clear()
+        d.gkind = 0
+        0
+    }
+}
+
+@export("r_mark")
+pub fn r_mark(h: u64, key: u32, val: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        if key == 99 { plain(mut d) } else { mark(mut d, key, val) }
+        0
+    }
+}
+
+@export("r_mark_at")
+pub fn r_mark_at(h: u64, key: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d => mark_at(mut d, key) } ?? 0
+}
+
+@export("r_set")
+pub fn r_set(h: u64, key: u32, val: u32, rel: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        set(mut d, key, val, rel)
+        0
+    }
+}
+
+@export("r_move")
+pub fn r_move(h: u64, to: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        move_to(mut d, to)
+        0
+    }
+}
+
+@export("r_undo")
+pub fn r_undo(h: u64, dir: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d => if undo(mut d, dir) { 1 } else { 0 } } ?? 0
+}
+
+@export("r_window")
+pub fn r_window(h: u64, y0: f64, y1: f64, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = window(d, y0, y1, mut out)
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+@export("r_top")
+pub fn r_top(h: u64, b: u32) -> f64 { std.hot.try_with_box_mut<Doc, f64>(h) { d => top_of(d, b) } ?? 0.0 }
+
+@export("r_total")
+pub fn r_total(h: u64) -> f64 { std.hot.try_with_box_mut<Doc, f64>(h) { d => total(d) } ?? 0.0 }
+
+@export("r_height")
+pub fn r_height(h: u64, b: u32, px: f32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        measure(mut d, b, px)
+        0
+    }
+}
+
+@export("r_metrics")
+pub fn r_metrics(h: u64, width: f32, m: [f32]) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.width = width
+        for i in 0..m.len() / 4 { d.met[i] = Metric { cw: m[i * 4], lh: m[i * 4 + 1], pad: m[i * 4 + 2], inset: m[i * 4 + 3] } }
+        remetric(mut d)
+        0
+    }
+}
+
+/// Row number of a block (`dir` 0), the block at a row (1), after (2) or before (3) a block.
+@export("r_nav")
+pub fn r_nav(h: u64, x: u32, dir: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        if dir == 0 { row_of(d, x) } else if dir == 1 { blk_row(d, x) } else if dir == 2 { next_blk(d, x) } else if dir == 3 { prev_blk(d, x) } else { seen_from(d, x, dir == 4) }
+    } ?? NONE
+}
+
+/// Kind, indent, flag, data and length of a block, and whether it is on the page.
+@export("r_info")
+pub fn r_info(h: u64, b: u32, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        if b.to_u64() >= d.blks.len() { return 0 }
+        for i in 0..4 { out[i] = d.blks[b].a[i] }
+        out[4] = d.blks[b].vlen
+        out[5] = if d.blks[b].up { 1 } else { 0 }
+        out[6] = d.blks[b].a[4]
+        out[7] = if d.blks[b].fold { 1 } else { 0 }
+        8
+    } ?? 0
+}
+
+@export("r_describe")
+pub fn r_describe(h: u64, b: u32, who: u32, mut out: [u32], mut txt: [u16]) -> u64 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = describe(d, b, who == 1, mut out, mut txt)
+    let _ = std.hot.try_box_put(h, move d)
+    r.0.to_u64() << 32 | r.1.to_u64()
+}
+
+@export("r_str_add")
+pub fn r_str_add(h: u64, s: [u8]) -> u32 { std.hot.try_with_box_mut<Doc, u32>(h) { d => add_str(mut d, s) } ?? 0 }
+
+@export("r_str")
+pub fn r_str(h: u64, id: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        d.out8.clear()
+        if id.to_u64() < d.strs.len() { say_str(mut d, id, false) }
+        d.out8.len().to_u32()
+    } ?? 0
+}
+
+/// Copies the last text or bytes produced into the host's buffer.
+@export("r_take")
+pub fn r_take(h: u64, mut out: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let n = if out.len() < d.out8.len() { out.len() } else { d.out8.len() }
+        for i in 0..n { out[i] = d.out8[i] }
+        n.to_u32()
+    } ?? 0
+}
+
+@export("r_find")
+pub fn r_find(h: u64, s: [u16], exact: u32) -> u32 { std.hot.try_with_box_mut<Doc, u32>(h) { d => find(mut d, s, exact == 1) } ?? 0 }
+
+@export("r_hits")
+pub fn r_hits(h: u64, from: u32, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let k: u64 = 0
+        let i = from.to_u64()
+        while i < d.hits.len() && k + 2 <= out.len() {
+            out[k] = d.hits[i].slot
+            out[k + 1] = d.hits[i].len
+            k += 2
+            i += 1
+        }
+        (k / 2).to_u32()
+    } ?? 0
+}
+
+@export("r_replace")
+pub fn r_replace(h: u64, n: u32, s: [u16]) -> u32 { std.hot.try_with_box_mut<Doc, u32>(h) { d => replace(mut d, n, s) } ?? 0 }
+
+@export("r_export")
+pub fn r_export(h: u64, how: u32, part: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        export(mut d, how, part == 1)
+        d.out8.len().to_u32()
+    } ?? 0
+}
+
+@export("r_tokens")
+pub fn r_tokens(t: [u16], style: u32, mut out: [u32]) -> u32 { tokens(t, style, mut out) }
+
+@export("r_encode")
+pub fn r_encode(h: u64, from: u32, mine: u32) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        encode(mut d, from, mine == 1)
+        d.out8.len().to_u32()
+    } ?? 0
+}
+
+@export("r_encode_vv")
+pub fn r_encode_vv(h: u64, vv: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        encode_vv(mut d, vv)
+        d.out8.len().to_u32()
+    } ?? 0
+}
+
+@export("r_vv")
+pub fn r_vv(h: u64, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let k: u64 = 0
+        for c in 0..d.clients.len() {
+            if k + 2 <= out.len() {
+                out[k] = d.clients[c].gid
+                out[k + 1] = d.clients[c].nops
+                k += 2
+            }
+        }
+        k.to_u32()
+    } ?? 0
+}
+
+@export("r_apply")
+pub fn r_apply(h: u64, b: [u8]) -> u32 { std.hot.try_with_box_mut<Doc, u32>(h) { d => apply(mut d, b) } ?? 3 }
+
+@export("r_goto")
+pub fn r_goto(h: u64, v: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        goto(mut d, v)
+        0
+    }
+}
+
+@export("r_restore")
+pub fn r_restore(h: u64, v: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        restore(mut d, v)
+        0
+    }
+}
+
+@export("r_base")
+pub fn r_base(h: u64, v: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        if v == NONE {
+            d.based = false
+            for i in 0..d.blks.len() { d.blks[i].ver += 1 }
+        } else { set_base(mut d, v) }
+        0
+    }
+}
+
+@export("r_review")
+pub fn r_review(h: u64, yes: u32) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        review(mut d, yes == 1)
+        0
+    }
+}
+
+@export("r_changes")
+pub fn r_changes(h: u64, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = changes(d, mut out)
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+@export("r_outline")
+pub fn r_outline(h: u64, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = outline(d, mut out)
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+/// Sets an entry of the document's map.
+@export("r_put")
+pub fn r_put(h: u64, key: [u8], val: [u8]) {
+    let _ = std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let k = add_str(mut d, key)
+        let v = add_str(mut d, val)
+        if k != 0 { put_meta(mut d, k, v) }
+        0
+    }
+}
+
+/// Every entry of the map as (key, value) string numbers.
+@export("r_map")
+pub fn r_map(h: u64, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let k: u64 = 0
+        for i in 0..d.meta.len() {
+            if d.meta[i].val != 0 && k + 2 <= out.len() {
+                out[k] = d.meta[i].key
+                out[k + 1] = d.meta[i].val
+                k += 2
+            }
+        }
+        k.to_u32()
+    } ?? 0
+}
+
+@export("r_authors")
+pub fn r_authors(h: u64, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = authors(d, mut out)
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+/// Kind, author, time and size of ops from `from` on.
+@export("r_log")
+pub fn r_log(h: u64, from: u32, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let k: u64 = 0
+        let i = from.to_u64()
+        while i < d.ops.len() && k + 4 <= out.len() {
+            let o = d.ops[i]
+            out[k] = o.kind.to_u32()
+            out[k + 1] = d.clients[o.cl].gid
+            out[k + 2] = o.t
+            out[k + 3] = o.len
+            k += 4
+            i += 1
+        }
+        (k / 4).to_u32()
+    } ?? 0
+}
+
+/// A position that survives other people's edits: author and time of the character before the
+/// caret's two ends.
+@export("r_pin")
+pub fn r_pin(h: u64, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        let a = slot_at(d, d.ab, d.ao)
+        let f = slot_at(d, d.fb, d.fo)
+        let x = span_of(d, a)
+        let y = span_of(d, f)
+        out[0] = d.clients[x.cl].gid
+        out[1] = x.lam + a - x.slot
+        out[2] = d.clients[y.cl].gid
+        out[3] = y.lam + f - y.slot
+        4
+    } ?? 0
+}
+
+@export("r_find_pin")
+pub fn r_find_pin(h: u64, gid: u32, lam: u32, mut out: [u32]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d =>
+        for c in 0..d.clients.len() {
+            if d.clients[c].gid == gid {
+                let s = slot_of(d, c.to_u32(), lam)
+                if s == NONE { return 0 }
+                let (b, o) = resolve(d, s)
+                out[0] = b
+                out[1] = o
+                // Whether the character itself still shows, so its own start can be told from its end.
+                out[2] = if b != NONE && o > 0 && slot_at(d, b, o) == s { 1 } else { 0 }
+                return 1
+            }
+        }
+        0
+    } ?? 0
+}
