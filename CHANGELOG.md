@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- The caret stays where it is when a block is redrawn without an edit, such as while the authors are shown.
 - Heights are measured again after a font arrives or the width changes, so jumps to a heading land on it.
 - Embeds of later extensions are drawn when page view is on the list before them.
 - Extensions with embeds or objects that are added after the start redraw the blocks that need them.

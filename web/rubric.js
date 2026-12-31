@@ -1950,6 +1950,10 @@ export class Editor {
       const d = views.get(hold.id).y - dy - st;
       if (Math.abs(d) > 0.5) scroller.scrollTop = st + d;
     }
+    if (this.lost) {
+      this.lost = false;
+      if (this.focused && !this.composing && !this.dragging) this.showCaret();
+    }
     this.hint();
     this.paintHits();
     this.drawPeers();
@@ -2101,6 +2105,8 @@ export class Editor {
     v.ver = x.ver;
     if (v.frozen) return; // an input method is typing here; the page already shows the text
     if (same && d.type !== T.row && this.patch(v, d)) return;
+    // The nodes that hold the caret are about to be replaced, and the browser drops it at the start.
+    if (v.el && (v.id === this.state.focus || v.id === this.state.anchor)) this.lost = true;
     const type = d.type;
     if (!v.el || v.type !== type) {
       const el = document.createElement(

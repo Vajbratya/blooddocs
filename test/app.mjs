@@ -138,6 +138,17 @@ await p.click('#act-authors');
 await p.waitForTimeout(150);
 await shot('authors');
 await p.click('#act-authors');
+// A redraw that nobody typed for, as when the authors are shown, leaves the caret where it is
+await p.evaluate(() => {
+  const e = rubric.editor;
+  e.focus('end');
+  for (const v of e.views.values()) v.ver = v.shape = -1;
+  e.draw();
+});
+await p.waitForTimeout(100);
+await W('!');
+T('caret survives a redraw', (await md()).endsWith('Added on the branch.!'), await md());
+await K('Backspace');
 // table
 await K('Control+End');
 await K('Enter');
