@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities through [GitHub private reporting](https://github.com/Vajbratya/rubric/security/advisories/new). Do not open a public issue.
+Open an [issue](https://github.com/Vajbratya/rubric/issues/new) that asks for a private contact, and leave the details of the vulnerability out of it.
 
 ## Supported versions
 
