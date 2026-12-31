@@ -510,6 +510,29 @@ export const charts = () => ({
   },
 });
 
+/** The colours of the page, as Mermaid wants them: worked out, without variables. */
+const inks = (at) => {
+  const p = el('i');
+  at.append(p);
+  const c = (v) => {
+    p.style.color = `var(--${v})`;
+    return getComputedStyle(p).color;
+  };
+  const [ink, bg, wash, dim, font] = [c('ink'), c('bg'), c('wash'), c('dim'), getComputedStyle(p).fontFamily];
+  p.remove();
+  return {
+    background: bg,
+    primaryColor: wash,
+    primaryTextColor: ink,
+    primaryBorderColor: ink,
+    secondaryColor: bg,
+    tertiaryColor: bg,
+    lineColor: dim,
+    textColor: ink,
+    edgeLabelBackground: bg,
+    fontFamily: font,
+  };
+};
 /** Flowcharts, sequences and the rest of Mermaid. `load` returns Mermaid, or a promise of it, and runs the
  *  first time a diagram is on screen. */
 export const diagrams = (load) => {
@@ -535,13 +558,15 @@ export const diagrams = (load) => {
           draw: async (out, text) => {
             const k = (out.k = (out.k ?? 0) + 1);
             try {
-              lib ??= Promise.resolve(load()).then((m) => {
-                m = m.default ?? m;
-                const dark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-                m.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral' });
-                return m;
+              lib ??= Promise.resolve(load()).then((m) => m.default ?? m);
+              const m = await lib;
+              m.initialize({
+                startOnLoad: false,
+                securityLevel: 'strict',
+                theme: 'base',
+                themeVariables: inks(ed.scroller),
               });
-              const { svg: s } = await (await lib).render('rb-diagram-' + ++n, text);
+              const { svg: s } = await m.render('rb-diagram-' + ++n, text);
               if (k === out.k) out.innerHTML = s;
             } catch (e) {
               if (k === out.k)

@@ -1054,7 +1054,7 @@ const ui = () => {
     mode.value = act.doc.suggesting ? 'suggest' : 'write';
     suggest.look();
     bubble.look();
-    $('#count').textContent = `${num(s.words)} words`;
+    $('#count').textContent = s.words === 1 ? '1 word' : `${num(s.words)} words`;
     $('#speed').textContent = lastT === null ? '' : `Last edit took ${ms(lastT)}`;
   });
 };

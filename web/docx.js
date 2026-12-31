@@ -467,6 +467,7 @@ export async function dataPicture(src) {
 /** Reads the text, headings, lists, tables, links, pictures, footnotes and marks of a .docx. Tracked changes
  *  come in as `insertion` and `deletion` marks, which `load` of `compare.js` turns into suggestions. */
 export async function fromDocx(bytes) {
+  if (typeof DOMParser === 'undefined') throw new Error('Reading a Word file needs a browser');
   const files = await unzip(bytes);
   const xml = async (n) => {
     const f = files.get(n);

@@ -823,5 +823,5 @@ TypeScript definitions are in [`types/`](https://github.com/Vajbratya/rubric/tre
 - **Links.** A click places the caret. Ctrl or ⌘ and a click opens the link.
 - **Tables.** Cells hold lines, lists, tasks and small headings. They do not hold nested tables or images.
 - **Page view.** Paragraphs break between lines. Other blocks move to the next page whole.
-- **HTML import** requires a browser. Markdown and JSON work everywhere.
+- **HTML and Word import** require a browser. Markdown and JSON work everywhere, and so does every export.
 - **History** grows with every edit.

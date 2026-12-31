@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Diagrams use the colors and the font of the page, in both themes.
+- Reading a Word file outside a browser says that it needs one.
+
 ## 0.4.1
 
 ### Added
