@@ -27,7 +27,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" alt="Several AI models write in one document while a person types" width="860"></p>
+<p align="center"><img src="docs/media/demo.gif" alt="All of War and Peace is made bold in Rubric and in Tiptap, in real time. Then four AI writers and a person write on one page." width="860"></p>
 
 ## Features
 
