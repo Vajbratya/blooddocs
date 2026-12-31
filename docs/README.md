@@ -802,7 +802,7 @@ TypeScript definitions are in [`types/`](https://github.com/Vajbratya/rubric/tre
 
 ## Limitations
 
-- **Beta.** The engine is built with Blood 0.0.28, a pre-1.0 compiler that its authors do not recommend for production yet. If the engine stops, the editor restarts it and restores the document.
+- **Beta.** The engine is built with Blood 0.0.29, a pre-1.0 compiler that its authors do not recommend for production yet. If the engine stops, the editor restarts it and restores the document.
 - **Mobile.** Tested with the event sequences of Gboard, iOS and macOS keyboards, not on physical devices.
 - **Virtualized view.** The browser's own Find and Print only see the blocks near the viewport. Use `editor.search` and `print`.
 - **Moving blocks.** Text that a collaborator types in a block while it is being moved stays at the original position.

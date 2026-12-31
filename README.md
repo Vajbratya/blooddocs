@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>The AI-native rich text editor, written in <a href="https://blood-lang.org">Blood</a>.</b><br>
-  A CRDT engine in 253 KB of WebAssembly that makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 s.
+  A CRDT engine in 248 KB of WebAssembly that makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 s.
 </p>
 
 <p align="center">
@@ -164,7 +164,7 @@ Reproduce with `node bench/editors.mjs 1000`.
 
 | | |
 | --- | --- |
-| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 253 KB WebAssembly module |
+| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 248 KB WebAssembly module |
 | **View** | Renders only the blocks near the viewport. Input goes through native `beforeinput` and IME events |
 | **Storage** | One append-only log. Undo, versions, branches, review, attribution and sync all read from it |
 | **AI** | Models are authors. Their edits merge like those of any collaborator |
@@ -175,7 +175,7 @@ Chromium, Firefox and WebKit. Every commit runs the [test suite](test) in all th
 
 ## Status
 
-Beta. The API can change before 1.0. The engine is built with Blood 0.0.28, a pre-1.0 compiler. See [Limitations](docs/README.md#limitations).
+Beta. The API can change before 1.0. The engine is built with Blood 0.0.29, a pre-1.0 compiler. See [Limitations](docs/README.md#limitations).
 
 ## Contributing
 

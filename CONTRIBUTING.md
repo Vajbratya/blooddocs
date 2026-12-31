@@ -15,7 +15,7 @@ npm test         # Chromium
 
 Run selected suites in selected browsers with `node test/run.mjs firefox,webkit type,ime`.
 
-The JavaScript has no build step. The engine requires [Blood](https://blood-lang.org) 0.0.28: `./build.sh` compiles it and `npm run test:engine` runs its unit tests.
+The JavaScript has no build step. The engine requires [Blood](https://blood-lang.org) 0.0.29: `./build.sh` compiles it and `npm run test:engine` runs its unit tests.
 
 ## Project structure
 
