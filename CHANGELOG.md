@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.2
+## Unreleased
 
 - The engine is built with Blood 0.0.29 and is 248 KB, 5 KB smaller.
 - Diagrams use the colors and the font of the page, in both themes.
