@@ -17,6 +17,52 @@ await p.waitForTimeout(500);
 T('opens at the docs', (await md()).startsWith('# Documentation'));
 T('contents', (await p.locator('#toc button').count()) > 20, await p.locator('#toc button').count());
 await p.screenshot({ path: '/tmp/doc1.png' });
+// The outline follows the reader, opens the part on screen, and a click brings its heading up
+T('outline starts at the title', (await p.locator('#toc .on').textContent()) === 'Documentation');
+T('parts are closed', !(await p.locator('#toc button', { hasText: 'React' }).isVisible()));
+await p.locator('#toc button', { hasText: 'Quick start' }).click();
+await p.waitForTimeout(150);
+T('outline follows', (await p.locator('#toc .on').textContent()) === 'Quick start');
+T('part opens', await p.locator('#toc button', { hasText: 'React' }).isVisible());
+await p.locator('#toc button', { hasText: 'Limitations' }).click();
+await p.waitForTimeout(150);
+T('outline reaches the end', (await p.locator('#toc .on').textContent()) === 'Limitations');
+await p.locator('#toc button', { hasText: 'Quick start' }).click();
+await p.waitForTimeout(150);
+{
+  const y = await J(
+    () =>
+      [...document.querySelectorAll('.rb-heading2')]
+        .find((x) => x.textContent === 'Quick start')
+        .getBoundingClientRect().top - rubric.editor.scroller.getBoundingClientRect().top,
+  );
+  T('the heading comes up', y > -40 && y < 30, y);
+}
+// What the engine believes about heights is what the browser drew, also after the fonts came
+{
+  const off = await J(
+    () => rubric.editor.shown.filter((v) => Math.abs(v.h - v.el.offsetHeight - (v.lead ?? 0)) > 1.5).length,
+  );
+  T('heights are real', off === 0, off);
+}
+// The button of a block of code copies its text and nothing else
+await J(() => {
+  navigator.clipboard.writeText = async (s) => {
+    window.copied = s;
+  };
+});
+await p
+  .locator('.rb-code', { hasText: 'loadEngine, Editor' })
+  .first()
+  .locator('.rb-copy')
+  .dispatchEvent('mousedown', { button: 0 });
+await p.locator('.rb-code', { hasText: 'loadEngine, Editor' }).first().locator('.rb-copy').click();
+await p.waitForTimeout(80);
+T(
+  'copies code',
+  await J(() => window.copied?.startsWith("import { loadEngine, Editor } from 'rubric-editor'")),
+  await J(() => window.copied),
+);
 const go = async (name) => {
   if (!(await J(() => rubric.page)).startsWith('docs')) await p.click('#act-docs');
   await p.waitForTimeout(250);

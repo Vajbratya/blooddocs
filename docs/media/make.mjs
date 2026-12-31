@@ -37,7 +37,7 @@ for (const [name, color] of [['light', '#d3160c'], ['dark', '#ff5a4a']]) {
   await p.locator('h1').screenshot({ path: new URL(`logo-${name}.png`, here).pathname, omitBackground: true });
 }
 await p.setViewportSize({ width: 1280, height: 640 });
-await p.setContent(`${fonts}<body style="margin:0;background:#fff;color:#171314;font-family:'Hanken Grotesk';display:grid;place-content:center;text-align:center;height:640px"><h1 style="font:600 210px/1 'Grenze Gotisch';color:#d3160c;margin:0">Rubric</h1><p style="font-size:42px;font-weight:700;letter-spacing:-.02em;margin:26px 0 0">A rich text editor where people<br>and AI write at the same time</p><p style="font-size:27px;font-weight:500;color:#6d6563;margin:26px 0 0">Any model. 562,490 words, ${time(novel.rubric.type)} a letter. Open source.</p>`);
+await p.setContent(`${fonts}<body style="margin:0;background:#d5180f;color:#fff;font-family:'Hanken Grotesk';box-sizing:border-box;padding:64px 76px;height:640px;position:relative"><h1 style="font:600 300px/.8 'Grenze Gotisch';margin:0;letter-spacing:-.01em">Rubric</h1><p style="font-size:44px;line-height:1.2;font-weight:700;letter-spacing:-.02em;margin:58px 0 0">The rich text editor for people and AI,<br>written in Blood</p><p style="position:absolute;left:76px;bottom:52px;font-size:27px;font-weight:500;margin:0">All of War and Peace bold: Rubric ${time(novel.rubric.bold)}, Tiptap ${time(novel.tiptap.bold)}</p>`);
 await p.evaluate(() => document.fonts.ready);
 await p.screenshot({ path: new URL('social.png', here).pathname });
 await b.close();

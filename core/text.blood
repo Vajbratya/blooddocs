@@ -386,7 +386,16 @@ fn inline(mut d: Doc, b: u32, from: u32, to: u32, how: u32) {
                     on = true
                 }
                 if how == 2 && v[4] != 0 {
-                    say(mut d, "`")
+                    // Code that has backticks stands between more of them than it has in a row.
+                    let most: u64 = 0
+                    let q = next_of(d.text, x.to_u64(), y.to_u64(), 0x60)
+                    while q < y.to_u64() {
+                        let n = ticks(d.text, q, y.to_u64())
+                        if n > most { most = n }
+                        q = next_of(d.text, q + n, y.to_u64(), 0x60)
+                    }
+                    for _ in 0..most { say(mut d, "`") }
+                    say(mut d, if most > 0 { "` " } else { "`" })
                     let p = x
                     while row && p < y {
                         let q = next_of(d.text, p.to_u64(), y.to_u64(), 0x7c).to_u32()
@@ -397,7 +406,8 @@ fn inline(mut d: Doc, b: u32, from: u32, to: u32, how: u32) {
                     }
                     x = p
                     say_text(mut d, x, y, 0)
-                    say(mut d, "`")
+                    say(mut d, if most > 0 { " `" } else { "`" })
+                    for _ in 0..most { say(mut d, "`") }
                 } else {
                     say_text(mut d, x, y, if how == 2 && row { 3 } else { how })
                 }
@@ -810,6 +820,13 @@ fn utf8(mut b: Vec<u8>, s: [u16], a: u64, z: u64, url: bool) {
     }
 }
 
+/// How many backticks stand at `i`.
+fn ticks(s: [u16], i: u64, to: u64) -> u64 {
+    let e = i
+    while e < to && s[e] == 0x60 { e += 1 }
+    e - i
+}
+
 fn spans(mut d: Doc, mut f: Frag, s: [u16], from: u64, to: u64) {
     let i = from
     let web = seek(s, next_of(s, from, to, 0x3a), to, "://") < to
@@ -827,15 +844,22 @@ fn spans(mut d: Doc, mut f: Frag, s: [u16], from: u64, to: u64) {
             i += 2
             continue
         }
-        if c == 0x60 && no & 1 == 0 {
-            let e = next_of(s, i + 1, to, 0x60)
-            if e == to { no |= 1 }
-            if e < to && e > i + 1 {
+        if c == 0x60 {
+            // Code ends at as many signs as it began with, so two of them can hold a single one.
+            let n = ticks(s, i, to)
+            let p = i + n
+            let e = next_of(s, p, to, 0x60)
+            while e < to && ticks(s, e, to) != n { e = next_of(s, e + ticks(s, e, to), to, 0x60) }
+            if e < to {
                 let a = f.t.len().to_u32()
-                let p = i + 1
-                while p < e {
+                let z = e
+                if n > 1 && z > p + 2 && s[p] == 0x20 && s[z - 1] == 0x20 {
+                    p += 1
+                    z -= 1
+                }
+                while p < z {
                     // In a table, a backslash keeps a bar inside its cell.
-                    if f.row && s[p] == 0x5c && p + 1 < e && s[p + 1] == 0x7c { p += 1 }
+                    if f.row && s[p] == 0x5c && p + 1 < z && s[p + 1] == 0x7c { p += 1 }
                     f.t.push(s[p])
                     p += 1
                 }
@@ -843,9 +867,12 @@ fn spans(mut d: Doc, mut f: Frag, s: [u16], from: u64, to: u64) {
                 f.m.push(f.t.len().to_u32())
                 f.m.push(M_CODE)
                 f.m.push(1)
-                i = e + 1
+                i = e + n
                 continue
             }
+            add16(mut f.t, s[i..p])
+            i = p
+            continue
         }
         if c == 0x2a || c == 0x5f || c == 0x7e || c == 0x3d {
             let e = pair(mut d, mut f, s, i, to, "**", 0, mut no, 2)

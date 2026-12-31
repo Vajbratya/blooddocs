@@ -1547,7 +1547,10 @@ export class Editor {
     this.color = () => null;
     this.ac = new AbortController();
     this.ro = new ResizeObserver((es) => this.resized(es));
-    for (const x of [base, ...extensions]) this.use(x);
+    // Every extension is known before the first one starts, because starting one can already draw.
+    const all = [base, ...extensions];
+    for (const x of all) this.know(x);
+    for (const x of all) x.setup?.(this);
     this.listen();
     this.fit();
     if (content !== undefined) {
@@ -1559,6 +1562,14 @@ export class Editor {
   }
 
   use(x) {
+    this.know(x);
+    // Blocks that were waiting for this extension are drawn again.
+    if (x.embeds || x.atoms) for (const v of this.views.values()) v.ver = v.shape = -1;
+    x.setup?.(this);
+    if (x.embeds || x.atoms) this.draw();
+    return this;
+  }
+  know(x) {
     for (const k in x.keys ?? {}) this.keys.set(k, x.keys[k]);
     this.rules.unshift(...(x.rules ?? []));
     Object.assign(this.commands, x.commands);
@@ -1566,8 +1577,6 @@ export class Editor {
     Object.assign(this.atoms, x.atoms);
     if (x.onChange) this.on('change', x.onChange);
     if (x.onSelect) this.on('select', x.onSelect);
-    x.setup?.(this);
-    return this;
   }
   on(name, f) {
     (this.listeners[name] ??= new Set()).add(f);
@@ -1802,21 +1811,21 @@ export class Editor {
     this.width = w;
     const fs = parseFloat(cs.fontSize);
     const m = TYPES.map((t) => {
-      const k = { heading1: 2, heading2: 1.5, heading3: 1.2, code: 0.88 }[t] ?? 1;
-      const lh = { heading1: 1.15, heading2: 1.25, heading3: 1.35, code: 1.6 }[t] ?? 1.6;
+      const k = { heading1: 2, heading2: 1.71, heading3: 1.2, code: 0.86 }[t] ?? 1;
+      const lh = { heading1: 1.15, heading2: 1.16, heading3: 1.3, code: 1.7 }[t] ?? 1.6;
       const pad =
         {
           paragraph: 12,
           heading1: 28,
-          heading2: 34,
-          heading3: 26,
+          heading2: 46,
+          heading3: 28,
           bullet: 6,
           number: 6,
           todo: 6,
           quote: 8,
-          code: 44,
+          code: 82,
           rule: 12,
-          row: 17,
+          row: 21,
           image: 340,
           callout: 36,
           embed: 260,
@@ -1830,6 +1839,14 @@ export class Editor {
       ];
     });
     this.doc.metrics(w, m.flat());
+    // That put guesses back everywhere. The browser only reports sizes that change, so ask it again
+    // for every block on the page.
+    for (const v of this.views.values()) {
+      v.measured = false;
+      if (!v.el?.isConnected) continue;
+      this.ro.unobserve(v.el);
+      this.ro.observe(v.el);
+    }
   }
 
   gap(i) {
@@ -1927,6 +1944,7 @@ export class Editor {
         views.delete(id);
       }
     this.shown = shown;
+    this.opening(shown);
     this.stretch(shown);
     if (hold && views.has(hold.id)) {
       const d = views.get(hold.id).y - dy - st;
@@ -1936,6 +1954,26 @@ export class Editor {
     this.paintHits();
     this.drawPeers();
     this.emit('draw', this);
+  }
+  /** Marks the title of the document and up to two paragraphs under it, so that a page can set them
+   *  apart. They keep the mark while the title is off the screen, and with it their height. */
+  opening(shown) {
+    const { doc } = this;
+    let n = -1;
+    if (shown[0]?.row < 3) {
+      n = 0;
+      if (doc.info(doc.at(0)).type === T.heading1)
+        for (let id = doc.next(doc.at(0)); n < 2 && id !== null && doc.info(id).type === T.paragraph; id = doc.next(id))
+          n++;
+    }
+    for (const v of shown)
+      if (v.row <= n || v.opens) {
+        v.opens = v.row <= n;
+        const c = v.el.classList;
+        c.toggle('rb-top', v.row === 0);
+        c.toggle('rb-lead', v.row > 0 && v.opens);
+        c.toggle('rb-lead-end', v.row > 0 && v.row === n);
+      }
   }
   size(g, h) {
     if (g.h !== h) {
@@ -2139,8 +2177,14 @@ export class Editor {
       l.className = 'rb-lang';
       l.contentEditable = 'false';
       l.textContent = (v.lang = this.doc.string(d.data)) || 'text';
+      const b = document.createElement('button');
+      b.className = 'rb-copy';
+      b.type = 'button';
+      b.contentEditable = 'false';
+      b.tabIndex = -1;
+      b.textContent = 'Copy';
       body = document.createElement('code');
-      el.append(l, body);
+      el.append(l, b, body);
     }
     v.body = body;
     if (solid(type)) {
@@ -2725,7 +2769,7 @@ export class Editor {
     const own = (e) =>
       e.target !== root &&
       /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.nodeName) &&
-      !e.target.matches('.rb-check, .rb-twist');
+      !e.target.matches('.rb-check, .rb-twist, .rb-copy');
     const on = (t, n, f, o) =>
       t.addEventListener(n, t === root ? (e) => own(e) || f(e) : f, { signal: this.ac.signal, ...o });
     let queued = false;
@@ -2818,6 +2862,19 @@ export class Editor {
       if (tw) {
         e.preventDefault();
         this.exec('twist', tw.closest('.rb').view.id);
+      }
+      const cp = e.target.closest?.('.rb-copy');
+      if (cp) {
+        e.preventDefault();
+        const said = (s) => {
+          cp.textContent = s;
+          setTimeout(() => (cp.textContent = 'Copy'), 1400);
+        };
+        navigator.clipboard?.writeText(this.doc.text(cp.closest('.rb').view.id)).then(
+          () => said('Copied'),
+          () => said('Not allowed here'),
+        );
+        return;
       }
       const at = e.target.closest?.('.rb-atom');
       if (at && e.button === 0) {

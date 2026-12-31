@@ -2,6 +2,8 @@
 
 Rubric is a rich text editor for documents that people and AI models write together. The engine is a CRDT written in [Blood](https://blood-lang.org) and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
 
+# Start
+
 ## Installation
 
 Run the full editor locally, with or without a model:
@@ -69,6 +71,8 @@ import { rubric } from 'rubric-editor/svelte'   // <div use:rubric={{ content, o
 // Any page
 import 'rubric-editor/element'                  // <rubric-editor># Hello</rubric-editor>
 ```
+
+# The document
 
 ## Document model
 
@@ -164,72 +168,6 @@ new Editor({ element, engine, doc })
 
 These work as you type: `#`, `-`, `1.`, `[]`, `>`, `!`, `+` and a space for blocks, three backticks for code, `---` for a line, `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, `==highlight==`, `[text](address)`, `$x^2$`, `->`, `(c)` and `...`.
 
-## Extensions
-
-An extension is an object. Every field is optional.
-
-```js
-editor.use({
-  keys: { 'Mod-Shift-d': (ed) => ed.exec('insertMarkdown', new Date().toDateString()) },
-  rules: [{ match: /:shrug:$/, run: (ed, m, at) => ed.run((d) => {
-    d.select(at.id, at.off - m[0].length, at.id, at.off)
-    d.insert('¯\\_(ツ)_/¯')
-  }) }],
-  commands: { shout: (ed) => ed.run((d) => d.insert('!')) },
-  embeds: { chart: (data, update, ed) => drawChart(data, (next) => update(next)) },
-  atoms: { price: (el, value) => { el.textContent = '€' + value } },
-  setup: (ed) => {},
-})
-
-editor.exec('embed', { kind: 'chart', series: [3, 5, 8] })
-editor.exec('object', 'price', '19')
-```
-
-- A rule watches what was just typed. `start: true` keeps it to the start of a paragraph.
-- An embed returns an element. `update` changes the block's data, for everyone.
-- An atom draws one object inside a line. It moves, copies and deletes as one letter.
-
-## Comments
-
-```js
-import { comments } from 'rubric-editor/extras'
-
-const notes = comments({ me: user.id })
-editor.use(notes)
-editor.on('comment', (c) => openThread(c))   // someone clicked one
-
-const id = notes.add('Is this right?')       // on the selection
-notes.reply(id, 'Yes.')
-notes.resolve(id)
-notes.list()                                 // in the order of the text
-```
-
-A comment holds on to its first and last letter, so it stays on its words while everyone edits. Comments live in the document, and merge and sync with it.
-
-`columns()` from the same file lets people drag column edges. `math(load)` draws formulas with KaTeX, loaded the first time one is on screen.
-
-## Pages and print
-
-`pages()` adds a page view with real page breaks, headers, footers and footnotes. The setup is stored in the document and shared by everyone.
-
-```js
-import { pages, print } from 'rubric-editor/pages'
-
-editor.use(pages())
-editor.pages.set({
-  on: true,
-  size: 'A4',                          // A3, A4, A5, Letter, Legal
-  wide: false,                         // landscape
-  margins: [25, 25, 25, 25],           // millimetres: top, right, bottom, left
-  header: '{title}',
-  footer: 'Page {page} of {pages}',
-})
-editor.pages.count                     // number of pages
-await print(editor)                    // the print dialog, which also saves as PDF
-```
-
-Print and PDF use the pages on the screen: same breaks, same numbers.
-
 ## Blocks and objects
 
 Extensions from `rubric-editor/blocks`. Each one is optional.
@@ -270,6 +208,67 @@ editor.exec('count', 'i')                            // i, ii, iii in the number
 
 > [!NOTE]
 > Locks guide honest users. To keep someone from writing, return `'read'` for them in the server's `allow`.
+
+## Pages and print
+
+`pages()` adds a page view with real page breaks, headers, footers and footnotes. The setup is stored in the document and shared by everyone.
+
+```js
+import { pages, print } from 'rubric-editor/pages'
+
+editor.use(pages())
+editor.pages.set({
+  on: true,
+  size: 'A4',                          // A3, A4, A5, Letter, Legal
+  wide: false,                         // landscape
+  margins: [25, 25, 25, 25],           // millimetres: top, right, bottom, left
+  header: '{title}',
+  footer: 'Page {page} of {pages}',
+})
+editor.pages.count                     // number of pages
+await print(editor)                    // the print dialog, which also saves as PDF
+```
+
+Print and PDF use the pages on the screen: same breaks, same numbers.
+
+## Extensions
+
+An extension is an object. Every field is optional.
+
+```js
+editor.use({
+  keys: { 'Mod-Shift-d': (ed) => ed.exec('insertMarkdown', new Date().toDateString()) },
+  rules: [{ match: /:shrug:$/, run: (ed, m, at) => ed.run((d) => {
+    d.select(at.id, at.off - m[0].length, at.id, at.off)
+    d.insert('¯\\_(ツ)_/¯')
+  }) }],
+  commands: { shout: (ed) => ed.run((d) => d.insert('!')) },
+  embeds: { chart: (data, update, ed) => drawChart(data, (next) => update(next)) },
+  atoms: { price: (el, value) => { el.textContent = '€' + value } },
+  setup: (ed) => {},
+})
+
+editor.exec('embed', { kind: 'chart', series: [3, 5, 8] })
+editor.exec('object', 'price', '19')
+```
+
+- A rule watches what was just typed. `start: true` keeps it to the start of a paragraph.
+- An embed returns an element. `update` changes the block's data, for everyone.
+- An atom draws one object inside a line. It moves, copies and deletes as one letter.
+
+## Styling
+
+Colors are CSS variables, and every block has a class:
+
+```css
+.rubric { --red: #0a7; --ink: #111; --bg: #fff }
+.rb-heading1 { font: 700 40px/1.1 Georgia }
+.rb-callout { background: #eef }
+```
+
+The parts are `.rb-page`, `.rb-paragraph`, `.rb-heading1` to `3`, `.rb-bullet`, `.rb-number`, `.rb-todo`, `.rb-quote`, `.rb-callout`, `.rb-code`, `.rb-toggle`, `.rb-row` with `.rb-cell`, `.rb-image`, `.rb-embed`, `.rb-atom` and `.rb-peer`. `.rb-first` and `.rb-last` mark the ends of a stretch of the same kind. Highlights are `::highlight(rb-hit)`, `rb-note` and `rb-t1` to `rb-t5` for code.
+
+# Together
 
 ## Collaboration
 
@@ -328,21 +327,24 @@ Every request goes through `allow`. Changes reach everyone who has the document 
 
 With a custom transport, a new replica sends `doc.have()` and gets `doc.missing(have)` back. `receive` returns 0 on success, 1 for malformed data and 2 when earlier updates are missing.
 
-## Versions, branches and review
+## Comments
 
 ```js
-editor.goto(120)             // the document after its first 120 edits, to look at
-editor.goto(null)            // back to now
-editor.restore(120)          // go back for good. Undo returns you
+import { comments } from 'rubric-editor/extras'
 
-const branch = editor.doc.fork()             // a copy that grows on its own
-editor.merge(branch.missing(editor.doc.have()))
+const notes = comments({ me: user.id })
+editor.use(notes)
+editor.on('comment', (c) => openThread(c))   // someone clicked one
 
-editor.run((doc) => doc.compare(version))  // marks what changed since then
-editor.run((doc) => doc.review(true))      // keeps the selected changes. false takes them back
+const id = notes.add('Is this right?')       // on the selection
+notes.reply(id, 'Yes.')
+notes.resolve(id)
+notes.list()                                 // in the order of the text
 ```
 
-`goto` costs what the edits touched, not the length of the document. `doc.log()` lists the operations with author and time.
+A comment holds on to its first and last letter, so it stays on its words while everyone edits. Comments live in the document, and merge and sync with it.
+
+`columns()` from the same file lets people drag column edges. `math(load)` draws formulas with KaTeX, loaded the first time one is on screen.
 
 ## Suggestions
 
@@ -373,11 +375,27 @@ compare(editor, await fromDocx(bytes), { name: 'contract-v2.docx' })
 compare(editor, markdown, { suggest: false })   // applies it, with as few edits as possible
 ```
 
-## AI
+## Versions, branches and review
+
+```js
+editor.goto(120)             // the document after its first 120 edits, to look at
+editor.goto(null)            // back to now
+editor.restore(120)          // go back for good. Undo returns you
+
+const branch = editor.doc.fork()             // a copy that grows on its own
+editor.merge(branch.missing(editor.doc.have()))
+
+editor.run((doc) => doc.compare(version))  // marks what changed since then
+editor.run((doc) => doc.review(true))      // keeps the selected changes. false takes them back
+```
+
+`goto` costs what the edits touched, not the length of the document. `doc.log()` lists the operations with author and time.
+
+# AI
 
 A model is an author. It works on a fork under its own author id, and its edits merge like those of any collaborator. It never locks the document or overwrites concurrent typing, and its changes can be reviewed, reverted or replayed.
 
-### Providers
+## Providers
 
 A model is a function: `model(prompt, { signal, onText, tools })` resolves to `{ text }`. Four adapters create one:
 
@@ -419,7 +437,7 @@ export async function POST(request) {
 
 Each model signs its text with its name, which `credits(editor)` reports. Override it with `label`.
 
-### Editing functions
+## Editing functions
 
 ```js
 import { edit, write, agent, completion } from 'rubric-editor/ai'
@@ -446,7 +464,7 @@ The first three accept `{ signal, author, as, suggest }`. `write` and `agent` al
 
 `only` restricts the tools. With `only: ['find', 'read']` the model can answer questions but not edit.
 
-### Reviewing changes
+## Reviewing changes
 
 ```js
 const before = editor.state.versions
@@ -455,11 +473,11 @@ editor.run((doc) => doc.compare(before))  // new words in blue, removed ones str
 editor.restore(before)                    // or take all of it back, formatting too
 ```
 
-## Recipes
+# Recipes
 
 Ready-made functions from `rubric-editor/recipes`, with their full source. In the live demo, each one runs on a new page with the model selected under **More → AI model**.
 
-### team
+## team
 
 Plans a document, then writes every section in parallel. Pass a list, `team([gpt, gemini, claude], …)`, to share the work between models.
 
@@ -489,7 +507,7 @@ Others are writing: ${others}. The title is already there: start with the first 
 }
 ```
 
-### branches
+## branches
 
 Creates alternative versions on separate branches. Merge the one to keep. Pass a list of models to compare their answers to the same request.
 
@@ -508,7 +526,7 @@ export function branches(model, ed, ask, styles = ['as briefly as possible', 'wa
 }
 ```
 
-### critic
+## critic
 
 A reviewer with read and comment tools only. The model has no tool that changes text.
 
@@ -518,7 +536,7 @@ export const critic = (model, ed, who = 'a sharp, kind editor', options) =>
 stronger, with a concrete suggestion. At most ten.`, { ...options, only: ['outline', 'find', 'read', 'comment'] });
 ```
 
-### mirror
+## mirror
 
 Keeps a translated copy in sync, block by block. Only changed blocks are sent to the model.
 
@@ -588,7 +606,7 @@ characters as they are. Return a JSON array of ${work.length} strings.\n\n${JSON
 }
 ```
 
-### living
+## living
 
 A block that holds a question, answers it from the document and stores the answer for all collaborators.
 
@@ -619,7 +637,7 @@ export const living = (model) => ({
 });
 ```
 
-### teammate
+## teammate
 
 An agent that picks up `@ai` requests from the text, works in place and ticks the line. Runs in the browser or on a server.
 
@@ -667,7 +685,7 @@ export function teammate(model, ed, { name = '@ai', signal, onWork = () => {} } 
 }
 ```
 
-### Long documents
+## Long documents
 
 The engine searches 562,490 words in about 10 ms, so a model can answer questions about documents that do not fit in its context.
 
@@ -677,7 +695,7 @@ const { text } = await agent(model, editor, 'What does Pierre do on the night of
 })
 ```
 
-### blame
+## blame
 
 Reports how much of the text each author wrote.
 
@@ -693,6 +711,8 @@ export function credits(ed) {
   return [...by].map(([who, characters]) => ({ who, characters })).filter((x) => x.characters).sort((a, b) => b.characters - a.characters);
 }
 ```
+
+# Reference
 
 ## Node
 
@@ -719,41 +739,29 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor,
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Rubric | 32 | 0.4 | 5.5 | 2.8 | 3.4 |
-| Tiptap 3.35.4 | 85 | 0.9 | 117 | 87 | 4.8 |
-| Lexical 0.54 | 70 | 1.0 | 60 | 38 | 11 |
-| Quill 2.0.3 | 80 | 2.1 | 70 | 199 | 9.6 |
-| Slate 0.148 | 115 | 1.7 | 88 | 75 | none built in |
+| Rubric | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
+| Tiptap 3.35.4 | 83 | 1.2 | 183 | 111 | 4.2 |
+| Lexical 0.54 | 73 | 1.5 | 79 | 46 | 15 |
+| Quill 2.0.3 | 96 | 2.8 | 78 | 212 | 10 |
+| Slate 0.148 | 148 | 2.3 | 102 | 76 | none built in |
 
 **All of War and Peace: 11,723 blocks, 562,490 words**
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Rubric | 55 | 0.4 | 7.2 | 5.4 | 29 |
-| Tiptap 3.35.4 | 688 | 5.4 | 7.5 s | 7.0 s | 36 |
-| Lexical 0.54 | 490 | 6.0 | 465 | 398 | 95 |
-| Quill 2.0.3 | 1.3 s | 32 | 1.3 s | 17.1 s | 200 |
-| Slate 0.148 | 1.0 s | 16 | 924 | 914 | none built in |
+| Rubric | 72 | 0.5 | 9.5 | 5.4 | 29 |
+| Tiptap 3.35.4 | 814 | 7.0 | 8.6 s | 10.5 s | 35 |
+| Lexical 0.54 | 663 | 11 | 699 | 650 | 145 |
+| Quill 2.0.3 | 1.3 s | 33 | 1.5 s | 17.3 s | 368 |
+| Slate 0.148 | 1.3 s | 16 | 1.0 s | 1.0 s | none built in |
 
 Reproduce with `node bench/editors.mjs 1000`. Two design choices account for most of the difference: formatting a range is a single operation regardless of its length, and only the blocks near the viewport are in the DOM.
-
-## Styling
-
-Colors are CSS variables, and every block has a class:
-
-```css
-.rubric { --red: #0a7; --ink: #111; --bg: #fff }
-.rb-heading1 { font: 700 40px/1.1 Georgia }
-.rb-callout { background: #eef }
-```
-
-The parts are `.rb-page`, `.rb-paragraph`, `.rb-heading1` to `3`, `.rb-bullet`, `.rb-number`, `.rb-todo`, `.rb-quote`, `.rb-callout`, `.rb-code`, `.rb-toggle`, `.rb-row` with `.rb-cell`, `.rb-image`, `.rb-embed`, `.rb-atom` and `.rb-peer`. `.rb-first` and `.rb-last` mark the ends of a stretch of the same kind. Highlights are `::highlight(rb-hit)`, `rb-note` and `rb-t1` to `rb-t5` for code.
 
 ## API reference
 
 ### Editor
 
-| | |
+| Member | What it does |
 | --- | --- |
 | `new Editor({ element, engine, content, doc, author, editable, placeholder, extensions })` | |
 | `state` | Selection, counts, version. A fresh object after each change |
@@ -773,7 +781,7 @@ Events: `change`, `select`, `ops`, `save`, `destroy`, `draw`, `focus`, `blur`, `
 
 ### Doc
 
-| | |
+| Member | What it does |
 | --- | --- |
 | `select(a, offset, b, offset)`, `selectAll()` | |
 | `insert(text)`, `remove(back)`, `markdown(md)`, `after(id)`, `moveTo(id)`, `removeBlocks()` | |

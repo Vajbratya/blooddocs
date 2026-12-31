@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>The AI-native rich text editor, written in <a href="https://blood-lang.org">Blood</a>.</b><br>
-  A CRDT engine in 252 KB of WebAssembly that makes all of War and Peace bold in 7 ms. Tiptap takes 7.5 s.
+  A CRDT engine in 253 KB of WebAssembly that makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 s.
 </p>
 
 <p align="center">
@@ -123,7 +123,7 @@ Everything below is in this repository under the MIT license. The last column is
 | Several models writing at once | ✓ | |
 | Branch and merge | ✓ | |
 | Who wrote each character | ✓ | |
-| Make War and Peace bold | 7.2 ms | 7.5 s |
+| Make War and Peace bold | 9.5 ms | 8.6 s |
 
 Tiptap has a hosted cloud, a larger ecosystem and years of production use. Rubric reads and writes Tiptap JSON, so documents move in both directions.
 
@@ -141,21 +141,21 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor.
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Rubric | 32 | 0.4 | 5.5 | 2.8 | 3.4 |
-| Tiptap 3.35.4 | 85 | 0.9 | 117 | 87 | 4.8 |
-| Lexical 0.54 | 70 | 1.0 | 60 | 38 | 11 |
-| Quill 2.0.3 | 80 | 2.1 | 70 | 199 | 9.6 |
-| Slate 0.148 | 115 | 1.7 | 88 | 75 | none built in |
+| Rubric | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
+| Tiptap 3.35.4 | 83 | 1.2 | 183 | 111 | 4.2 |
+| Lexical 0.54 | 73 | 1.5 | 79 | 46 | 15 |
+| Quill 2.0.3 | 96 | 2.8 | 78 | 212 | 10 |
+| Slate 0.148 | 148 | 2.3 | 102 | 76 | none built in |
 
 **All of War and Peace: 11,723 blocks, 562,490 words**
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Rubric | 55 | 0.4 | 7.2 | 5.4 | 29 |
-| Tiptap 3.35.4 | 688 | 5.4 | 7.5 s | 7.0 s | 36 |
-| Lexical 0.54 | 490 | 6.0 | 465 | 398 | 95 |
-| Quill 2.0.3 | 1.3 s | 32 | 1.3 s | 17.1 s | 200 |
-| Slate 0.148 | 1.0 s | 16 | 924 | 914 | none built in |
+| Rubric | 72 | 0.5 | 9.5 | 5.4 | 29 |
+| Tiptap 3.35.4 | 814 | 7.0 | 8.6 s | 10.5 s | 35 |
+| Lexical 0.54 | 663 | 11 | 699 | 650 | 145 |
+| Quill 2.0.3 | 1.3 s | 33 | 1.5 s | 17.3 s | 368 |
+| Slate 0.148 | 1.3 s | 16 | 1.0 s | 1.0 s | none built in |
 <!-- /bench -->
 
 Reproduce with `node bench/editors.mjs 1000`.
@@ -164,7 +164,7 @@ Reproduce with `node bench/editors.mjs 1000`.
 
 | | |
 | --- | --- |
-| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 252 KB WebAssembly module |
+| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 253 KB WebAssembly module |
 | **View** | Renders only the blocks near the viewport. Input goes through native `beforeinput` and IME events |
 | **Storage** | One append-only log. Undo, versions, branches, review, attribution and sync all read from it |
 | **AI** | Models are authors. Their edits merge like those of any collaborator |

@@ -228,8 +228,8 @@ const speed = once(() => {
 const sample = {
   n: 11723,
   words: 562490,
-  rubric: { open: 34.1, type: 0.5, bold: 7.4, undo: 3.1, save: 26.2 },
-  tiptap: { open: 1500, type: 8.1, bold: 9200, undo: 7800, save: 43.5 },
+  rubric: { open: 34.3, type: 0.6, bold: 7.1, undo: 6.1, save: 36.9 },
+  tiptap: { open: 2020, type: 9.4, bold: 8892, undo: 6944, save: 44.1 },
 };
 let book;
 const getBook = () => (book ??= fetch(new URL('./war-and-peace.txt', import.meta.url)).then((r) => r.text()));
@@ -252,8 +252,9 @@ const raceBlock = once(() => {
     };
     const [a, ai, at] = bar('r', 'Rubric');
     const [b, bi, bt] = bar('t', 'Tiptap');
-    list.append(h('div', { className: 'job' }, h('b', {}, name), a, b));
-    rows[k] = { rubric: [ai, at], tiptap: [bi, bt], v: {} };
+    const by = h('strong');
+    list.append(h('div', { className: 'job' }, h('div', {}, h('b', {}, name), a, b), by));
+    rows[k] = { rubric: [ai, at], tiptap: [bi, bt], by, v: {} };
   }
   const show = (w, k, t) => {
     const r = rows[k];
@@ -264,6 +265,8 @@ const raceBlock = once(() => {
       r[x][0].style.width = x in r.v ? `max(2px, ${(r.v[x] / top) * 100}%)` : '0';
       r[x][1].textContent = x in r.v ? ms(r.v[x]) : '';
     }
+    const f = r.v.tiptap / r.v.rubric;
+    r.by.textContent = f > 1.05 ? (f < 10 ? f.toFixed(1) : num(Math.round(f))) + '×' : '';
   };
   for (const w of ['rubric', 'tiptap']) for (const [k] of JOBS) show(w, k, sample[w][k]);
   note.textContent = `All ${num(sample.n)} blocks, ${num(sample.words)} words, measured in Chrome 159 on a 2-core Linux machine. Tiptap runs with its StarterKit. It keeps every block in the page, and Rubric keeps only the ones near the screen, which is most of the difference.`;
@@ -413,7 +416,7 @@ const make = (el, doc, cls) => {
   el.className = '';
   const e = new Editor({ element: el, engine, doc, placeholder: 'Write, or press / for blocks', extensions: dress() });
   e.tip = 'Press / for blocks';
-  if (cls) el.classList.add(cls);
+  if (cls) el.classList.add(...cls.split(' '));
   e.color = (id) => who(id).color;
   e.printing = () => dress(true);
   e.on('select', () => ui());
@@ -432,6 +435,7 @@ const make = (el, doc, cls) => {
   });
   e.on('recovered', () => toast('The engine stopped and was restarted with your text'));
   e.on('past', () => el.classList.toggle('past', e.past != null));
+  if (el.id === 'main') e.on('draw', () => e === ed && mark());
   e.on('failed', (x) => toast(x.message ?? 'The model did not answer'));
   e.on('comment', (c) => {
     act = e;
@@ -483,7 +487,7 @@ const open = async (id, content) => {
       id = page = DOCS = 'docs-' + [...md].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
     }
     doc.apply(docsBytes);
-    cls = 'guide';
+    cls = 'guide docs';
   } else if (id === BOOK) {
     toast('Opening 562,000 words');
     bookBytes ??= built(await getBook());
@@ -923,6 +927,7 @@ const acts = {
           act.doc.suggesting ? 'Stop suggesting' : 'Suggest changes',
           () => suggesting(act, !act.doc.suggesting),
         ],
+        ['people', 'Authors', () => authors()],
         null,
         ['redo', 'Compare with a file', () => compareWith.click()],
         null,
@@ -1010,7 +1015,7 @@ const mode = choice(
     ['suggest', 'Suggesting'],
   ],
 );
-$('#acts').append(mode);
+$('#tools').append(h('i'), mode);
 $('#logo').onclick = () => (page === GUIDE ? (ed.scroller.scrollTop = 0) : open(GUIDE));
 const copy = async (s, what) => {
   try {
@@ -1107,27 +1112,61 @@ const toc = () => {
       .join();
   if (toc.key === key) return;
   toc.key = key;
-  const out = [];
+  toc.on = null;
+  toc.rows = [];
+  toc.of = ed.doc.e;
+  let part = null;
   for (let i = 0; i < Math.min(a.length, 1600); i += 2) {
-    const t = ed.doc.text(a[i]).trim();
-    if (t)
-      out.push(
-        h(
-          'button',
-          {
-            className: 'l' + a[i + 1],
-            type: 'button',
-            onclick: () => {
-              ed.scroller.scrollTop = ed.doc.top(a[i]) + 10;
-              ed.draw();
-              ed.scroller.scrollTop = ed.doc.top(a[i]) + 10;
-            },
-          },
-          t,
-        ),
-      );
+    const id = a[i];
+    const t = ed.doc.text(id).trim();
+    if (!t) continue;
+    const level = a[i + 1];
+    const el = h('button', { className: 'l' + level, type: 'button', onclick: () => jump(id) }, t);
+    if (level < 3) part = el;
+    toc.rows.push({ id, el, level, part: part ?? el });
   }
-  box.replaceChildren(...out);
+  // A long table of contents opens only the part that is on screen.
+  toc.long = toc.rows.length > 30;
+  box.replaceChildren(...toc.rows.map((r) => r.el));
+  mark();
+};
+toc.rows = [];
+/** Puts a heading at the top of the screen. */
+const jump = (id) => {
+  const to = () => {
+    const el = ed.views.get(id)?.el;
+    const pad = el ? parseFloat(getComputedStyle(el).paddingTop) : 0;
+    ed.scroller.scrollTop = ed.doc.top(id) + (ed.padTop ?? 0) + pad - 30;
+    ed.draw();
+  };
+  to();
+  to();
+};
+/** Marks the heading that the reader is under. */
+const mark = () => {
+  const { rows } = toc;
+  // The headings belong to one document, and another one may be on screen before they are listed again.
+  if (!rows.length || toc.of !== ed.doc.e || !$('#toc').offsetParent) return;
+  const y = ed.scroller.scrollTop + 90 - (ed.padTop ?? 0);
+  let lo = 0;
+  let hi = rows.length - 1;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (ed.doc.top(rows[m].id) <= y) lo = m;
+    else hi = m - 1;
+  }
+  const now = rows[lo];
+  if (toc.on === now) return;
+  toc.on?.el.classList.remove('on');
+  toc.on?.el.removeAttribute('aria-current');
+  toc.on = now;
+  now.el.classList.add('on');
+  now.el.setAttribute('aria-current', 'true');
+  if (toc.long) for (const r of rows) r.el.hidden = r.level > 2 && r.part !== now.part;
+  const box = $('#toc');
+  const top = now.el.offsetTop;
+  if (top < box.scrollTop + 40) box.scrollTop = top - 80;
+  else if (top > box.scrollTop + box.clientHeight - 80) box.scrollTop = top - box.clientHeight + 160;
 };
 new ResizeObserver(() => {
   toc.key = null;
@@ -2769,7 +2808,6 @@ document.fonts?.ready.then(() => {
   for (const e of [ed, side])
     if (e) {
       e.fit(true);
-      for (const v of e.views.values()) v.measured = false;
       e.draw();
     }
 });

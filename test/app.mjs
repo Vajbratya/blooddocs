@@ -15,10 +15,24 @@ const K = async (...k) => {
 const W = (s, o) => p.keyboard.type(s, o);
 const shot = (n) => p.screenshot({ path: `/tmp/a-${n}.png` });
 const first = await md();
+// The first page draws its own blocks, although page view starts before they are known
+await p.evaluate(() => {
+  const e = rubric.editor;
+  const l = e.doc.list('outline');
+  e.scroller.scrollTop = e.doc.top(l[l.length - 6]);
+});
+await p.waitForTimeout(200);
+T(
+  'meter and race',
+  (await p.locator('.speedo').count()) === 1 && (await p.locator('.race .job').count()) === 5,
+  await p.locator('.race .job').count(),
+);
+await p.evaluate(() => (rubric.editor.scroller.scrollTop = 0));
+await p.waitForTimeout(150);
 await p.click('.rb-heading1 + .rb-paragraph', { position: { x: 600, y: 90 } });
 await K('End');
 await W(' Hello there.', { delay: 15 });
-T('typed', (await md()).includes('write. Hello there.'), (await md()).slice(0, 400));
+T('typed', (await md()).includes('seconds. Hello there.'), (await md()).slice(0, 400));
 await K('Enter');
 await W('/');
 await p.waitForTimeout(80);
@@ -33,8 +47,16 @@ T(
   (await md()).slice(200, 460) + JSON.stringify(await p.evaluate(() => rubric.editor.state)),
 );
 await K('Shift+Home');
-await p.waitForTimeout(150);
-T('bubble', await p.locator('.bubble').isVisible());
+T(
+  'bubble',
+  await p
+    .locator('.bubble')
+    .waitFor({ timeout: 4000 })
+    .then(
+      () => true,
+      () => false,
+    ),
+);
 await shot('bubble');
 await p.click('.bubble [aria-label=Bold]');
 T('bubble bold', (await md()).includes('**from slash**'));
@@ -52,7 +74,11 @@ await p.locator('#when').evaluate((r) => {
   r.dispatchEvent(new Event('input'));
 });
 await p.waitForTimeout(100);
-T('past', (await md()).includes('write. Hello') && !(await md()).includes('Hello there'), (await md()).slice(290, 420));
+T(
+  'past',
+  (await md()).includes('seconds. Hello') && !(await md()).includes('Hello there'),
+  (await md()).slice(290, 420),
+);
 await shot('versions');
 await p.locator('#when').evaluate((r) => {
   r.value = r.min;

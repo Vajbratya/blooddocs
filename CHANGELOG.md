@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1
+
+### Added
+
+- New look for the app, the guide and the documentation: a cover, chapters, a table of contents that follows the reader, and code on dark panels with a Copy button.
+- Classes `rb-top`, `rb-lead` and `rb-lead-end` for the title of a document and the paragraphs under it.
+- Code spans with more than one backtick, in and out of Markdown.
+
+### Fixed
+
+- Heights are measured again after a font arrives or the width changes, so jumps to a heading land on it.
+- Embeds of later extensions are drawn when page view is on the list before them.
+- Extensions with embeds or objects that are added after the start redraw the blocks that need them.
+
 ## 0.4.0
 
 ### Added

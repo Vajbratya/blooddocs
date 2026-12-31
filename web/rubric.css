@@ -48,8 +48,9 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
   caret-color: var(--red);
-  font: 400 17px/1.6 var(--text);
+  font: 400 17.5px/1.6 var(--text);
   tab-size: 2;
+  -webkit-font-smoothing: antialiased;
 }
 @media (max-width: 760px) {
   .rb-page {
@@ -79,14 +80,15 @@
   text-wrap: balance;
 }
 .rb-heading2 {
-  font: 750 27px/1.22 var(--text);
-  letter-spacing: -0.012em;
-  padding: 28px 0 6px;
+  font: 780 30px/1.16 var(--text);
+  letter-spacing: -0.018em;
+  padding: 38px 0 8px;
   text-wrap: balance;
 }
 .rb-heading3 {
-  font: 700 20px/1.3 var(--text);
-  padding: 20px 0 4px;
+  font: 720 21px/1.3 var(--text);
+  letter-spacing: -0.008em;
+  padding: 24px 0 4px;
 }
 .rb-heading1 strong,
 .rb-heading2 strong,
@@ -97,15 +99,13 @@
   font: 600 44px/1 var(--title);
   padding: 46px 0 8px;
 }
-.book .rb-heading3 + .rb-paragraph::first-letter,
-.guide .rb-heading1 + .rb-paragraph::first-letter {
+.book .rb-heading3 + .rb-paragraph::first-letter {
   float: left;
   font: 600 82px/0.74 var(--title);
   color: var(--red);
   padding: 7px 9px 0 0;
 }
-.book .rb-heading3 + .rb-paragraph,
-.guide .rb-heading1 + .rb-paragraph {
+.book .rb-heading3 + .rb-paragraph {
   min-height: 88px;
 }
 .rb-bullet,
@@ -191,22 +191,26 @@
   color: var(--red);
 }
 .rb-callout {
-  background: var(--wash) padding-box;
-  padding: 14px 18px 14px 54px;
+  background: color-mix(in srgb, var(--red) 7%, var(--bg)) padding-box;
+  padding: 16px 22px 16px 58px;
   border: solid transparent;
   border-width: 0;
 }
 .rb-callout.rb-first {
   border-top-width: 10px;
+  border-start-start-radius: 10px 20px;
+  border-start-end-radius: 10px 20px;
 }
 .rb-callout.rb-last {
   border-bottom-width: 10px;
+  border-end-start-radius: 10px 20px;
+  border-end-end-radius: 10px 20px;
 }
 .rb-callout.rb-first::before {
   content: '\261E\FE0E';
   position: absolute;
-  left: 16px;
-  top: 8px;
+  left: 18px;
+  top: 10px;
   font:
     27px/1.3 'Segoe UI Symbol',
     'Noto Sans Symbols 2',
@@ -317,23 +321,52 @@
   white-space: pre-wrap;
   font-family: var(--text);
 }
+/* Code sits on a dark panel in both themes. As a registered colour, the panel keeps the shade of the
+   page's theme while the code inside is always drawn for a dark one. */
+@property --panel {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1a1415;
+}
+.rubric {
+  --panel: light-dark(#1a1415, #272022);
+}
+.rb-code {
+  color-scheme: dark;
+}
 .rb-code code {
   display: block;
-  background: var(--wash);
-  padding: 15px 18px;
-  font: 500 15px/1.6 var(--text);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 50px 22px 20px;
+  font: 500 15px/1.7 var(--text);
   font-variant-numeric: tabular-nums;
-  border-radius: 6px;
-  margin: 4px 0;
+  word-spacing: 0.16em;
+  border-radius: 10px;
+  margin: 6px 0;
 }
-.rb-lang {
+.rb-lang,
+.rb-copy {
   position: absolute;
-  right: 12px;
-  top: 14px;
-  font-size: 13px;
+  top: 26px;
+  z-index: 1;
+  font: 600 13px/1.4 var(--text);
   color: var(--dim);
   user-select: none;
-  z-index: 1;
+}
+.rb-lang {
+  left: 22px;
+}
+.rubric .rb-copy {
+  right: 12px;
+  top: 21px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.rubric .rb-copy:hover {
+  background: #ffffff1c;
+  color: var(--ink);
 }
 .rb-rule {
   padding: 14px 0;
@@ -368,7 +401,8 @@
 }
 .rb-row.rb-first:not(.rb-plain) {
   font-weight: 700;
-  border-bottom: 2px solid var(--ink);
+  font-size: 15px;
+  border-bottom: 1.5px solid var(--ink);
 }
 .rb-tall {
   background: var(--bg);
@@ -442,8 +476,8 @@
   background: linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat padding-box;
 }
 .rb-cell {
-  padding: 8px 14px 8px 0;
-  min-height: 40px;
+  padding: 10px 18px 10px 0;
+  min-height: 42px;
 }
 .rb-image img {
   display: block;
@@ -469,7 +503,7 @@ figure.rb {
 .rb:not(.rb-code) code {
   background: var(--wash);
   border-radius: 4px;
-  padding: 1px 5px;
+  padding: 1px 4px;
   font-weight: 550;
 }
 .rb mark {
@@ -544,10 +578,10 @@ figure.rb {
   top: 10px;
 }
 .rb-heading2[data-ph]::after {
-  top: 28px;
+  top: 38px;
 }
 .rb-heading3[data-ph]::after {
-  top: 20px;
+  top: 24px;
 }
 .rb-image.at,
 .rb-rule.at,
@@ -641,6 +675,17 @@ figure.rb {
 /* pages */
 .rubric.rb-paged {
   background: color-mix(in srgb, var(--ink) 9%, var(--bg));
+}
+.rb-paged .rb-code,
+.rb-press .rb-code {
+  color-scheme: inherit;
+}
+.rb-paged .rb-code code,
+.rb-press .rb-code code {
+  background: var(--wash);
+}
+.rb-press .rb-copy {
+  display: none;
 }
 .rb-paged > .rb-page {
   position: relative;

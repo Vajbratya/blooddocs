@@ -4,11 +4,13 @@ export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
 export const guide = `# Rubric
 
-Rubric is a rich text editor for people and AI, written in [Blood](https://blood-lang.org). The engine compiles to 252 KB of WebAssembly and formats all of War and Peace in 7 ms. Several people and several models can write in the same document at the same time. Click anywhere and write.
+The rich text editor for people and AI, written in [Blood](https://blood-lang.org). The engine is 253 KB of WebAssembly and makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 seconds.
 
 [GitHub](https://github.com/Vajbratya/rubric) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
 ## Try it
+
+This page is the editor. Several people and several models can write in it at the same time. Click anywhere and write.
 
 - [ ] Type \`/\` for every block, or \`##\`, \`-\` and \`[]\` for shortcuts
 - [ ] Select a sentence and choose **Ask AI**

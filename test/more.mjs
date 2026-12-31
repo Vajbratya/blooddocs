@@ -245,7 +245,7 @@ await p.waitForTimeout(200);
 T('picture stored', (await md(p)).includes('/web/app.css?pic'), await md(p));
 // AI edits what is selected
 await go(p);
-await p.locator('.rb-heading1 + .rb-paragraph').click();
+await p.locator('.rb-heading2 + .rb-paragraph').first().click();
 await J(p, () => {
   const e = rubric.editor;
   const id = e.state.focus;

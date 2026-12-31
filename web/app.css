@@ -67,7 +67,7 @@ header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 20px;
+  gap: 4px 14px;
   padding: 6px 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -86,7 +86,7 @@ header {
 }
 #tools button {
   flex: none;
-  min-width: 36px;
+  min-width: 34px;
   height: 36px;
   border-radius: 6px;
   display: grid;
@@ -158,7 +158,7 @@ header {
 #tools i {
   flex: none;
   width: 1px;
-  margin: 8px 6px;
+  margin: 8px 5px;
   background: var(--line);
 }
 svg.ic {
@@ -176,7 +176,7 @@ svg.ic {
 }
 #acts button {
   height: 36px;
-  padding: 0 11px;
+  padding: 0 10px;
   border-radius: 6px;
   font-weight: 600;
   white-space: nowrap;
@@ -232,17 +232,21 @@ svg.ic {
 }
 #toc {
   display: none;
+  position: relative;
   overflow: auto;
-  padding: 32px 8px 32px 20px;
-  font-size: 14px;
+  padding: 26px 14px 60px;
+  border-right: 1px solid var(--line);
+  font-size: 15px;
   scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 #toc button {
+  position: relative;
   display: block;
   width: 100%;
   text-align: start;
-  padding: 4px 8px;
-  border-radius: 5px;
+  padding: 5px 12px;
+  border-radius: 6px;
   color: var(--dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,20 +256,35 @@ svg.ic {
   background: var(--wash);
   color: var(--ink);
 }
-#toc button.on {
-  color: var(--ink);
-  font-weight: 650;
-}
 #toc .l1 {
-  font: 600 19px/1.2 var(--title);
+  font: 600 23px/1.2 var(--title);
   color: var(--red);
+  margin-top: 20px;
+}
+#toc .l1:first-child {
+  margin-top: 0;
 }
 #toc .l3 {
-  padding-left: 22px;
+  padding-left: 26px;
+  font-size: 14px;
+}
+#toc button.on {
+  color: var(--ink);
+  font-weight: 700;
+  background: var(--wash);
+}
+#toc .l1.on {
+  color: var(--red);
+  font-weight: 600;
+}
+@media (min-width: 1240px) and (max-width: 1545px) {
+  #tools {
+    margin-left: 264px;
+  }
 }
 @media (min-width: 1160px) {
   #desk {
-    grid-template-columns: 230px minmax(0, 1fr) 0;
+    grid-template-columns: 264px minmax(0, 1fr) 0;
   }
   #toc {
     display: block;
@@ -345,6 +364,8 @@ svg.ic {
 #grip {
   position: absolute;
   display: flex;
+  background: var(--bg);
+  border-radius: 6px;
   pointer-events: auto;
   color: var(--dim);
   left: 0;
@@ -734,10 +755,99 @@ footer #saved {
   opacity: 1;
 }
 
+/* the guide and the docs open with a cover */
+.guide .rb-page {
+  max-width: 900px;
+  font-size: 18px;
+  line-height: 1.62;
+}
+.guide :is(.rb-paragraph, .rb-bullet, .rb-number, .rb-todo, .rb-heading2, .rb-heading3) {
+  max-width: 712px;
+}
+.guide .rb-heading1 {
+  font-size: clamp(54px, 6.4vw, 88px);
+  padding: 92px 0 4px;
+}
+.guide .rb-heading2 {
+  font-size: 34px;
+  padding: 52px 0 10px;
+}
+.guide .rb-heading3 {
+  font-size: 23px;
+  padding: 34px 0 6px;
+}
+.guide .rb-heading1:not(.rb-top) + .rb-heading2 {
+  padding-top: 24px;
+}
+.guide .rb-heading1.rb-top,
+.guide .rb-lead {
+  max-width: none;
+  background: var(--red);
+  color: var(--onred);
+  caret-color: var(--onred);
+  box-shadow: 0 0 0 100vmax var(--red);
+  clip-path: inset(-0.5px -100vmax);
+}
+.guide .rb-heading1.rb-top {
+  font-size: clamp(84px, 17vw, 236px);
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+  padding: 26px 0 40px;
+  margin-left: -0.03em;
+  clip-path: inset(-100px -100vmax -0.5px);
+}
+.docs .rb-heading1.rb-top {
+  font-size: clamp(62px, 13.6vw, 136px);
+}
+.guide .rb-lead {
+  font-size: clamp(19px, 1.7vw, 23px);
+  line-height: 1.48;
+  font-weight: 500;
+}
+.guide .rb-lead-end {
+  padding-bottom: 54px;
+}
+.guide .rb-lead + .rb-lead {
+  font-weight: 650;
+}
+.guide .rb-heading1.rb-top a,
+.guide .rb-lead a {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
+}
+@media (max-width: 760px) {
+  .guide .rb-page {
+    font-size: 17px;
+  }
+  .guide .rb-heading1 {
+    padding-top: 64px;
+  }
+  .guide .rb-heading2 {
+    font-size: 28px;
+    padding-top: 40px;
+  }
+  .guide .rb-heading1.rb-top {
+    font-size: 27vw;
+    padding: 14px 0 26px;
+  }
+  .docs .rb-heading1.rb-top {
+    font-size: 14.6vw;
+  }
+}
+/* A tab in the docs' code starts a comment, so the comments stand in one column. */
+.docs .rb-code code {
+  tab-size: 390px;
+}
+@media (max-width: 900px) {
+  .docs .rb-code code {
+    tab-size: 24px;
+  }
+}
+
 /* blocks that live in the guide */
 .race {
-  border-top: 2px solid var(--ink);
-  padding: 12px 0 4px;
+  border-top: 1.5px solid var(--ink);
+  padding: 14px 0 4px;
   user-select: none;
   white-space: normal;
   font-size: 15px;
@@ -763,8 +873,18 @@ footer #saved {
   height: 40px;
 }
 .race .job {
-  padding: 9px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
+}
+.race .job strong {
+  font: 600 clamp(34px, 5vw, 58px)/0.9 var(--title);
+  color: var(--red);
+  min-width: 2.7em;
+  text-align: end;
 }
 .race .job b {
   font-weight: 650;
@@ -784,9 +904,10 @@ footer #saved {
   font-weight: 650;
 }
 .race .bar i {
-  height: 16px;
+  height: 18px;
   min-width: 2px;
-  background: var(--dim);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--dim) 55%, var(--bg));
   flex: none;
   transition: width 0.35s;
   max-width: calc(100% - 84px);
@@ -835,7 +956,7 @@ footer #saved {
   overflow: auto;
   position: relative;
 }
-@media (max-width: 1580px) {
+@media (max-width: 1545px) {
   header {
     grid-template-columns: auto minmax(0, 1fr);
     padding-bottom: 4px;
@@ -846,7 +967,6 @@ footer #saved {
   #tools {
     grid-column: 1 / -1;
     grid-row: 2;
-    justify-self: start;
   }
 }
 #act-menu {
@@ -864,6 +984,9 @@ footer #saved {
   }
   footer {
     gap: 12px;
+  }
+  #by a:first-child {
+    display: none;
   }
   #star {
     margin-left: 2px;

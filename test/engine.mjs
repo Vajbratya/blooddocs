@@ -28,6 +28,18 @@ const quick = (f) => {
   return performance.now() - t;
 };
 
+for (const [md, want] of [
+  ['`` `code` `` and `x`', '<code>`code`</code> and <code>x</code>'],
+  ['`` a ` b ``', '<code>a ` b</code>'],
+  ['a `` b', 'a `` b'],
+  ['``` x', '``` x'],
+  ['`a`` b`', '<code>a`` b</code>'],
+]) {
+  const d = make(1, 'p ' + md);
+  T('code spans ' + md, html(d) === `<p>p ${want}</p>`, html(d));
+  T('code spans back ' + md, html(make(1, d.export('markdown'))) === html(d), d.export('markdown'));
+}
+
 // ── bytes from strangers ──────────────────────────────────────────────────────────────────
 
 const put = (o, x) => {

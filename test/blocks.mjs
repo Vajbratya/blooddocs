@@ -322,10 +322,14 @@ c = await check();
 T('pages follow the typing', !c.out.length, JSON.stringify(c));
 await J(() => (rubric.editor.scroller.scrollTop = 0));
 await beat(300);
+await J(() => (rubric.editor.scroller.scrollTop = rubric.editor.doc.top(rubric.editor.doc.at(3)) + 300));
+await beat(300);
 T(
   'the footnote is on its page',
   (await p.locator('.rb-sheet .rb-notes li').allTextContents()).join() === '1Seen in the wild.',
 );
+await J(() => (rubric.editor.scroller.scrollTop = 0));
+await beat(200);
 // Tracked changes to Word and back
 T(
   'tracked changes in Word',
