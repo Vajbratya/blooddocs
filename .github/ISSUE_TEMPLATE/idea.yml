@@ -1,10 +1,10 @@
-name: Idea
-description: Something Rubric should do
+name: Feature request
+description: Suggest an improvement
 labels: [idea]
 body:
   - type: textarea
     id: what
     attributes:
-      label: What are you building, and what is missing?
+      label: Use case and proposed behavior
     validations:
       required: true

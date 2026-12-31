@@ -4,78 +4,69 @@ export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
 export const guide = `# Rubric
 
-Scribes used to write titles and instructions in red ink, and that red writing was called a rubric. This page is a text editor that keeps the habit: your words are black, and whatever gives them structure is red. Click anywhere and write.
+Rubric is a rich text editor for people and AI. Several people and several models can write in the same document at the same time, and every change can be reviewed, reverted or replayed. This page is a live document. Click anywhere and write.
 
 [GitHub](https://github.com/Vajbratya/rubric) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
-- [ ] Type \`##\` or \`-\` or \`[]\` and a space at the start of a line, or press \`/\` for every block
-- [ ] Select a sentence and choose **Ask AI**, then review what it changed word by word
-- [ ] Press \`Alt Enter\` at the end of a line, and \`Tab\` to take the words it suggests
-- [ ] Open **Versions** and pull the red bar back to the first letter you typed
-- [ ] Open **Branch**, change both sides, then merge them
-- [ ] Choose **War and Peace** under Open, type in the middle of it, then search for *natasha*
+## Try it
 
-## Made for writing with models
+- [ ] Type \`/\` for every block, or \`##\`, \`-\` and \`[]\` for shortcuts
+- [ ] Select a sentence and choose **Ask AI**
+- [ ] Press \`Alt Enter\` for a suggestion and \`Tab\` to accept it
+- [ ] Open **Versions** and drag through every edit
+- [ ] Open **Branch**, change both sides and merge
+- [ ] Open **War and Peace** and type in the middle of 562,490 words
 
-A model here is a writer like any other. It works under its own name, on its own copy, and its words come in through the same merge that yours do. So models can write in four places while you type in a fifth, and nothing waits for anything else.
+## AI
 
-It can work on a document of any length, because it does not get the text at once. It searches, reads and edits through tools that run on the engine. Everything it did can be reviewed, taken back, or replayed letter by letter.
+Models edit through tools that run in the engine, under their own author id. They read only what they need, so document length is not limited by the context window. OpenAI, Gemini, Claude and local models are supported.
 
 > [!NOTE]
-> The **Docs** at the top have the whole library, and examples you can run: a team of writers on one page, three versions side by side, a live translation, a colleague who answers when you write @ai. Any model works: OpenAI, Gemini, Claude, or an open one on your own computer.
+> The **Docs** include recipes that run on this page: a team of writers, alternative drafts, a reviewer, a live translation and an agent that responds to @ai.
 
-## How fast it is
+## Performance
 
-The engine is written in Blood, a language that came out on December 22, and it runs here as WebAssembly. It holds the whole document, and the browser draws only the blocks near your screen. This is what your keystrokes cost, from the key to the finished layout:
+Latency of your own keystrokes, from the key press to the finished layout:
 
 <!--embed {"kind":"speed"}-->
 
-This is the same document and the same five jobs in Rubric and in Tiptap 3.35.4:
+The same document and the same operations in Rubric and Tiptap 3.35.4:
 
 <!--embed {"kind":"race"}-->
 
-The docs have the same test with Lexical, Quill and Slate.
+## Architecture
 
-## One log behind everything
+Every edit is an entry in an append-only log. Characters keep their identity after they are deleted, and all features read from the same log.
 
-Every edit is an entry in a log, and a character keeps its identity after it is deleted. Six features read that one log:
-
-| Feature | What it reads |
+| Feature | Description |
 | --- | --- |
-| Undo | Your own entries, even when other people wrote in between |
-| Versions | The log up to any point, letter by letter |
-| Branch | A copy of the log that grows on its own and merges back |
-| Review | What was visible then, against what is visible now |
-| Authors | Who wrote each character, a person or a model |
-| Comments | The first and last letter they are on, wherever those move |
+| Undo | Per author, also when others wrote in between |
+| Versions | Any point in the log |
+| Branches | A copy of the log that merges back without conflicts |
+| Review | Accept or reject what changed since any version |
+| Attribution | The author of each character, a person or a model |
+| Comments | Anchored to characters, not to positions |
 
-Merging has no conflicts to resolve. 40,000 random sessions with three people editing at once, offline and in any order, all ended with three identical documents.
+<details><summary>Supported content</summary>
 
-<details><summary>What else is in here</summary>
-
-Tables with merged cells, lists inside cells and columns you can drag. Toggles, like this one. Formulas such as $e^{i\\pi} + 1 = 0$, mentions with \`@\` and emoji with \`:\`. Colours, sizes and alignment. Word files in and out, and Markdown, HTML and Tiptap JSON.
+Tables with merged cells and resizable columns, lists inside cells, toggles, callouts, code, formulas such as $e^{i\\pi} + 1 = 0$, mentions, emoji, images, colors, sizes and alignment. Import and export of Word, Markdown, HTML and Tiptap JSON.
 
 </details>
 
-## Use it in your app
+## Quick start
 
 \`\`\`js
 import { loadEngine, Editor } from 'rubric-editor'
 import { agent, completion } from 'rubric-editor/ai'
 
 const editor = new Editor({
-  element: document.querySelector('#page'),
+  element: document.querySelector('#editor'),
   engine: await loadEngine(),
-  content: savedTiptapJSON,
+  content: '# Hello world',
   extensions: [completion({ model })],
 })
 
-await agent(model, editor, 'Fix every typo and leave a comment where a fact looks wrong')
-
-// Live collaboration is sending bytes. Any channel works.
-editor.on('ops', (bytes) => socket.send(bytes))
-socket.binaryType = 'arraybuffer'
-socket.onmessage = (e) => editor.receive(new Uint8Array(e.data))
+await agent(model, editor, 'Fix every typo and comment on claims that need a source')
 \`\`\`
 
 `;

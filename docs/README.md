@@ -1,25 +1,25 @@
-# Rubric docs
+# Documentation
 
-Rubric is a rich text editor built for documents that people and models write together. The engine is written in Blood and runs as WebAssembly. The rest is a small JavaScript library with no dependencies.
+Rubric is a rich text editor for documents that people and AI models write together. The engine is a CRDT written in Blood and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
 
-> [!NOTE]
-> This page is a Rubric document. You can edit it, and the buttons under the AI examples run the code above them.
+## Installation
 
-## Start
-
-Try the whole editor on your computer first, with any model:
+Run the full editor locally, with or without a model:
 
 ```bash
 npx github:Vajbratya/rubric
 AI_URL=http://localhost:11434/v1 AI_MODEL=qwen3.5 npx github:Vajbratya/rubric
 ```
 
-In your project, install it from its repository and point it at an element that has a height:
+Install it in a project:
 
 ```bash
 npm install github:Vajbratya/rubric
 ```
 
+## Quick start
+
+The editor mounts on an element that has a height.
 
 ```js
 import { loadEngine, Editor } from 'rubric-editor'
@@ -35,7 +35,7 @@ const editor = new Editor({
 editor.on('change', () => save(editor.getJSON()))
 ```
 
-`content` takes Markdown, HTML or Tiptap JSON, and works out which one it got. The element becomes the scroller. Load the engine once: it serves every editor on the page.
+`content` accepts Markdown, HTML or Tiptap JSON and detects the format. The element becomes the scroll container. Load the engine once and share it between editors.
 
 ### React
 
@@ -55,9 +55,9 @@ function Bar({ editor }) {
 }
 ```
 
-`useRubric(options)` gives you `[ref, editor]` when you want to place the element yourself.
+`useRubric(options)` returns `[ref, editor]` for a custom layout.
 
-### Vue, Svelte, or no framework
+### Vue, Svelte and web components
 
 ```js
 // Vue 3
@@ -70,16 +70,16 @@ import { rubric } from 'rubric-editor/svelte'   // <div use:rubric={{ content, o
 import 'rubric-editor/element'                  // <rubric-editor># Hello</rubric-editor>
 ```
 
-## Documents
+## Document model
 
-A document is a list of blocks, and a block is a type, some attributes and its text. Every block and every character has an identity that lasts, also after it is deleted. That is why undo, versions, comments, authors and merging all work on the same data.
+A document is a list of blocks. A block has a type, attributes and text. Blocks and characters have permanent identities, which undo, versions, comments, attribution and merging rely on.
 
 - **Blocks**: paragraph, heading1 to heading3, bullet, number, todo, quote, callout, code, toggle, table row, image, rule, and embed for your own
 - **Marks**: bold, italic, underline, strike, code, link, highlight, superscript and subscript, colour, size
 - **Attributes**: type, indent, flag (a ticked to-do, a closed toggle), data (a code block's language, an image's address), alignment
 - **Objects in a line**: formulas, mentions, and your own
 
-You change a document inside `run`, which draws the page once at the end:
+Change a document inside `run`, which renders once at the end:
 
 ```js
 editor.run((doc) => {
@@ -97,7 +97,7 @@ editor.doc.group(() => {            // several changes, one step of undo
 
 Read it with `doc.text(id)`, `doc.info(id)`, `doc.next(id)` and `doc.prev(id)`. `editor.state` has the selection, the counts of words and blocks, and the version.
 
-## In and out
+## Import and export
 
 ```js
 editor.getJSON()        // Tiptap JSON
@@ -119,7 +119,7 @@ editor.setContent(await fromDocx(new Uint8Array(await file.arrayBuffer())))
 const bytes = await toDocx(editor.getJSON())
 ```
 
-To keep the history as well as the text, store the edits instead:
+Store the operation log to keep the history:
 
 ```js
 const bytes = editor.doc.since(0)
@@ -130,9 +130,9 @@ new Editor({ element, engine, doc })
 ```
 
 > [!NOTE]
-> A saved history contains words that were deleted. Export Markdown, HTML or JSON when those must not travel.
+> The log contains deleted text. Export Markdown, HTML or JSON when deleted text must not leave the application.
 
-## Commands and keys
+## Commands and shortcuts
 
 `editor.exec(name, ...values)` runs a command.
 
@@ -157,7 +157,7 @@ These work as you type: `#`, `-`, `1.`, `[]`, `>`, `!`, `+` and a space for bloc
 
 ## Extensions
 
-An extension is an object. Everything in it is optional.
+An extension is an object. Every field is optional.
 
 ```js
 editor.use({
@@ -199,9 +199,9 @@ A comment holds on to its first and last letter, so it stays on its words while 
 
 `columns()` from the same file lets people drag column edges. `math(load)` draws formulas with KaTeX, loaded the first time one is on screen.
 
-## Editing together
+## Collaboration
 
-Every change is a few bytes. Send them to the other copies in any order, by any channel, and all copies end up the same:
+Every change is a small binary update. Updates can arrive in any order, over any transport, and all replicas converge:
 
 ```js
 editor.on('ops', (bytes) => socket.send(bytes))
@@ -209,7 +209,7 @@ socket.binaryType = 'arraybuffer'
 socket.onmessage = (e) => editor.receive(new Uint8Array(e.data))
 ```
 
-The package has a server that does the rest: joining, catching up, carets, saving to disk, and coming back after a lost connection.
+The included server handles joining, catch-up, presence, persistence and reconnection:
 
 ```js
 // On the server:
@@ -225,12 +225,12 @@ import { sync } from 'rubric-editor/sync'
 const stop = sync(editor, 'wss://docs.example.com/plan', { name: 'Ana', color: '#1d49c9' })
 ```
 
-`allow` decides who may open a document. Return `'read'` for someone who may look and not write. Without it, only pages on the same computer get in. Check `origin` as above when you go by a cookie, because a browser sends cookies along for pages of any site. The server listens on this computer only, unless you give it `host: '0.0.0.0'`.
+`allow` authorizes each connection. Return `'read'` for read-only access. Without it, only pages on the same machine can connect. Check `origin` as above when you authenticate with cookies. The server binds to localhost unless you pass `host: '0.0.0.0'`.
 
 > [!NOTE]
-> Everyone you let write is trusted with the document. Broken edits are refused, but nothing proves that an edit comes from the author it names, so let people in by name and keep strangers on `'read'`.
+> Writers are trusted. Malformed updates are rejected, but updates are not signed, so author ids can be forged by anyone with write access.
 
-When you use a channel of your own, a new copy asks for what it lacks: send `doc.have()`, and answer with `doc.missing(have)`. `receive` returns 2 when edits are missing, which is the moment to ask, and 1 when the bytes make no sense, which is the moment to hang up.
+With a custom transport, a new replica sends `doc.have()` and gets `doc.missing(have)` back. `receive` returns 0 on success, 1 for malformed data and 2 when earlier updates are missing.
 
 ## Versions, branches and review
 
@@ -246,23 +246,23 @@ editor.run((doc) => doc.compare(version))  // marks what changed since then
 editor.run((doc) => doc.review(true))      // keeps the selected changes. false takes them back
 ```
 
-Going back in time costs what the edits touched, not the length of the document, so a slider can drag through every letter. `doc.log()` lists the edits, with author and time.
+`goto` costs what the edits touched, not the length of the document. `doc.log()` lists the operations with author and time.
 
 ## AI
 
-A model is a writer like any other. It works on a copy under an author of its own, and its edits come in through the same merge that people's do. So a model never locks the page, never overwrites what you typed meanwhile, and everything it did can be reviewed, taken back or replayed.
+A model is an author. It works on a fork under its own author id, and its edits merge like those of any collaborator. It never locks the document or overwrites concurrent typing, and its changes can be reviewed, reverted or replayed.
 
-### Bring any model
+### Providers
 
-A model is one function: `model(prompt, { signal, onText, tools })` resolves to `{ text }`. Four helpers make one, so Rubric is not tied to a company:
+A model is a function: `model(prompt, { signal, onText, tools })` resolves to `{ text }`. Four adapters create one:
 
 ```js
 import { openai, anthropic, sdk, plain } from 'rubric-editor/ai'
 
-// Anything that speaks the OpenAI format: GPT, Gemini, Mistral, DeepSeek, Grok, Qwen, OpenRouter, Groq
+// OpenAI-compatible APIs: GPT, Gemini, Mistral, DeepSeek, Grok, Qwen, OpenRouter, Groq
 const cloud = openai({ url: '/api/ai', model: 'gpt-6-astra' })
 
-// An open model on your own computer, with Ollama, LM Studio, llama.cpp or vLLM. No key, no bill
+// Local models: Ollama, LM Studio, llama.cpp, vLLM
 const mine = openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' })
 
 // Claude
@@ -272,14 +272,14 @@ const claude = anthropic({ url: '/api/claude', model: 'claude-opus-5-6' })
 import * as ai from 'ai'
 const viaSdk = sdk({ ai, model: provider('some-model') })
 
-// Any function from text to text, even one that knows nothing about tools
+// Any function from text to text. Tool calls are emulated
 const tiny = plain(async function* (prompt) { yield* myModel.stream(prompt) }, { label: 'tiny' })
 ```
 
-`openai` takes the base address of a service, or an endpoint of your own that adds the key and passes the request on:
+`openai` accepts the base URL of a service, or a proxy endpoint that adds the key:
 
 ```js
-// The endpoint, for example in a route handler
+// Route handler
 export async function POST(request) {
   return fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -290,11 +290,11 @@ export async function POST(request) {
 ```
 
 > [!NOTE]
-> Never put a key in a page that others open. Check who is asking in that endpoint, and set a limit for each person.
+> Never ship an API key to the browser. Authenticate and rate limit the proxy endpoint.
 
-Each model signs its words with its name, so `credits(editor)` and the colours of authors tell GPT from Gemini from Ana. `label` changes that name.
+Each model signs its text with its name, which `credits(editor)` reports. Override it with `label`.
 
-### Four functions
+### Editing functions
 
 ```js
 import { edit, write, agent, completion } from 'rubric-editor/ai'
@@ -305,9 +305,9 @@ await agent(model, editor, 'Fix every typo')            // the whole document, t
 editor.use(completion({ model, auto: true }))           // grey words after the caret, Tab takes them
 ```
 
-The first three take `{ signal, author, as }`, and `write` and `agent` also take `caret`. `caret(pin)` lets you show where the model is writing: `editor.peer('ai', { pin, name: 'AI' })`.
+The first three accept `{ signal, author, as }`. `write` and `agent` also accept `caret(pin)`, which reports where the model is writing: `editor.peer('ai', { pin, name: 'AI' })`.
 
-`agent` never sends the document. The model gets tools that run on the engine, and reads what it needs:
+`agent` does not send the document to the model. The model reads and edits through tools that run in the engine:
 
 | Tool | What it does |
 | --- | --- |
@@ -319,9 +319,9 @@ The first three take `{ signal, author, as }`, and `write` and `agent` also take
 | `insert`, `rewrite`, `delete` | Whole blocks, in Markdown |
 | `comment` | A note on exact words, for the writer to decide |
 
-`only` limits them. A model with `only: ['find', 'read']` can answer questions and cannot change a letter.
+`only` restricts the tools. With `only: ['find', 'read']` the model can answer questions but not edit.
 
-### Review what it did
+### Reviewing changes
 
 ```js
 const before = editor.state.versions
@@ -330,13 +330,13 @@ editor.run((doc) => doc.compare(before))  // new words in blue, removed ones str
 editor.restore(before)                    // or take all of it back, formatting too
 ```
 
-## Big things in few lines
+## Recipes
 
-These are the functions in `rubric-editor/recipes`, whole. Use them as they are, or copy one and change it. The buttons run them here, on a new page, with the model this page has. On claude.ai that is Claude, the only one a page there may call. Anywhere else it is the one you choose under More, AI model.
+Ready-made functions from `rubric-editor/recipes`, with their full source. In the live demo, each one runs on a new page with the model selected under **More → AI model**.
 
-### A whole team on one page
+### team
 
-One call makes a plan, then every section gets a writer, and all of them write at the same moment. You can keep typing between them. Pass a list, `team([gpt, gemini, claude], …)`, and different models write side by side on the same page.
+Plans a document, then writes every section in parallel. Pass a list, `team([gpt, gemini, claude], …)`, to share the work between models.
 
 ```js
 export async function team(model, ed, brief, { writers = 4, signal } = {}) {
@@ -364,9 +364,9 @@ Others are writing: ${others}. The title is already there: start with the first 
 }
 ```
 
-### Three answers, keep the best
+### branches
 
-Each version lives on its own branch. Read them side by side, and merge the one you like as if a colleague had written it. Pass a list of models to give all of them the same request, and keep the best answer.
+Creates alternative versions on separate branches. Merge the one to keep. Pass a list of models to compare their answers to the same request.
 
 ```js
 export function branches(model, ed, ask, styles = ['as briefly as possible', 'warm and personal', 'exact and formal'], { signal } = {}) {
@@ -383,9 +383,9 @@ export function branches(model, ed, ask, styles = ['as briefly as possible', 'wa
 }
 ```
 
-### A reader who cannot touch the text
+### critic
 
-Give a model only the tools that read and comment, and it becomes a critic. It is not a matter of trust: the tools that write are not there.
+A reviewer with read and comment tools only. The model has no tool that changes text.
 
 ```js
 export const critic = (model, ed, who = 'a sharp, kind editor', options) =>
@@ -393,9 +393,9 @@ export const critic = (model, ed, who = 'a sharp, kind editor', options) =>
 stronger, with a concrete suggestion. At most ten.`, { ...options, only: ['outline', 'find', 'read', 'comment'] });
 ```
 
-### The same document in another language, live
+### mirror
 
-Write on the left, and the translation follows on the right, block by block. Only what changed goes to the model.
+Keeps a translated copy in sync, block by block. Only changed blocks are sent to the model.
 
 ```js
 export function mirror(model, from, to, language, { wait = 1200, signal, onWork = () => {} } = {}) {
@@ -463,9 +463,9 @@ characters as they are. Return a JSON array of ${work.length} strings.\n\n${JSON
 }
 ```
 
-### Blocks that know the answer
+### living
 
-A block that holds a question. It reads the document, answers, and keeps the answer for everyone.
+A block that holds a question, answers it from the document and stores the answer for all collaborators.
 
 ```js
 export const living = (model) => ({
@@ -494,9 +494,9 @@ export const living = (model) => ({
 });
 ```
 
-### A colleague inside the document
+### teammate
 
-Write `@ai sort this by price` on a line and go on to the next. It does the work where you asked, and ticks the line. The same function runs in a page or on your server, where it works for everyone who has the document open.
+An agent that picks up `@ai` requests from the text, works in place and ticks the line. Runs in the browser or on a server.
 
 ```js
 export function teammate(model, ed, { name = '@ai', signal, onWork = () => {} } = {}) {
@@ -542,9 +542,9 @@ export function teammate(model, ed, { name = '@ai', signal, onWork = () => {} } 
 }
 ```
 
-### Ask a novel
+### Long documents
 
-562,490 words do not fit in most prompts. They do not have to: the engine searches the whole book in about ten milliseconds, and the model reads the pages it needs.
+The engine searches 562,490 words in about 10 ms, so a model can answer questions about documents that do not fit in its context.
 
 ```js
 const { text } = await agent(model, editor, 'What does Pierre do on the night of the comet, and in which chapter?', {
@@ -552,9 +552,9 @@ const { text } = await agent(model, editor, 'What does Pierre do on the night of
 })
 ```
 
-### Who wrote this
+### blame
 
-Every letter knows its author, so the share a model wrote is a sum and not a guess.
+Reports how much of the text each author wrote.
 
 ```js
 export function credits(ed) {
@@ -569,9 +569,9 @@ export function credits(ed) {
 }
 ```
 
-## On a server
+## Node
 
-`Desk` is an editor without a page. It runs in workers and in Node 22, and everything that takes an editor takes one: `sync`, `agent`, `write`, the recipes.
+`Desk` is a headless editor for workers and Node 22. `sync`, `agent`, `write` and the recipes accept one wherever they accept an editor.
 
 ```js
 import { readFile } from 'node:fs/promises'
@@ -583,12 +583,12 @@ import { teammate } from 'rubric-editor/recipes'
 const engine = await WebAssembly.compile(await readFile('node_modules/rubric-editor/web/rubric.wasm'))
 const desk = new Desk({ engine })
 sync(desk, 'ws://localhost:8787/plan', { name: 'AI' })
-teammate(openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' }), desk)   // now it answers everyone
+teammate(openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' }), desk)
 ```
 
-## Speed
+## Performance
 
-The same document and the same jobs, each in a fresh page, each editor through its own fastest way in. Times are in milliseconds and include the layout.
+Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor, each through its fastest API.
 
 **1,000 blocks, 41,787 words**
 
@@ -610,11 +610,11 @@ The same document and the same jobs, each in a fresh page, each editor through i
 | Quill 2.0.3 | 1.3 s | 32 | 1.3 s | 17.1 s | 200 |
 | Slate 0.148 | 1.0 s | 16 | 924 | 914 | none built in |
 
-Run it yourself with `node bench/editors.mjs 1000`. Rubric is fast for two reasons. The engine works on whole stretches of text, and marking a novel bold is one edit instead of eleven thousand. And the browser holds only the blocks near the screen, where the others keep every block in the page. In a short document the second reason gives less, which is why both sizes are here.
+Reproduce with `node bench/editors.mjs 1000`. Two design choices account for most of the difference: formatting a range is a single operation regardless of its length, and only the blocks near the viewport are in the DOM.
 
 ## Styling
 
-`style.css` has the look. Colours are variables, and every block is a plain class:
+Colors are CSS variables, and every block has a class:
 
 ```css
 .rubric { --red: #0a7; --ink: #111; --bg: #fff }
@@ -624,7 +624,7 @@ Run it yourself with `node bench/editors.mjs 1000`. Rubric is fast for two reaso
 
 The parts are `.rb-page`, `.rb-paragraph`, `.rb-heading1` to `3`, `.rb-bullet`, `.rb-number`, `.rb-todo`, `.rb-quote`, `.rb-callout`, `.rb-code`, `.rb-toggle`, `.rb-row` with `.rb-cell`, `.rb-image`, `.rb-embed`, `.rb-atom` and `.rb-peer`. `.rb-first` and `.rb-last` mark the ends of a stretch of the same kind. Highlights are `::highlight(rb-hit)`, `rb-note` and `rb-t1` to `rb-t5` for code.
 
-## Reference
+## API reference
 
 ### Editor
 
@@ -663,20 +663,15 @@ Events: `change`, `select`, `ops`, `save`, `destroy`, `draw`, `focus`, `blur`, `
 | `goto`, `restore`, `compare`, `review`, `log` | |
 | `pin()`, `findPin(author, time)` | A place that survives other people's edits |
 
-The types are in `index.d.ts`.
+TypeScript definitions are in [`types/`](https://github.com/Vajbratya/rubric/tree/main/types).
 
-## What to know before you use it
+## Limitations
 
-- Blood is younger than 1.0, and its authors do not recommend it for production yet. If the engine stops, the editor starts it again with your text.
-- Tested in Chromium, Firefox and WebKit, with the event orders that Gboard, iOS and macOS keyboards send. Not tested on a phone in the hand.
-- The browser holds only the blocks near the screen, so the browser's own Find and Print see only those. Use `editor.search`, and export to print.
-- Moving a block writes it again in its new place. Words that someone else types in it at that very moment stay where the block was.
-- A click in a link puts the caret there. Ctrl or ⌘ and a click opens it.
-- Marking changes shows words that came and went. Formatting is taken back with them by `restore`, and is not marked.
-- In a table cell you can have lines, lists, to-dos and small headings, not tables or images.
-- HTML import needs a browser, because it uses the browser's parser. Markdown and JSON work anywhere.
-- The history grows with every edit. A document of 562,490 words opens from its history in under 50 ms.
-
-## Contact
-
-[Issues](https://github.com/Vajbratya/rubric/issues) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
+- **Beta.** The engine is built with Blood 0.0.28, a pre-1.0 compiler that its authors do not recommend for production yet. If the engine stops, the editor restarts it and restores the document.
+- **Mobile.** Tested with the event sequences of Gboard, iOS and macOS keyboards, not on physical devices.
+- **Virtualized view.** The browser's own Find and Print only see the blocks near the viewport. Use `editor.search`, and export to print.
+- **Moving blocks.** Text that a collaborator types in a block while it is being moved stays at the original position.
+- **Links.** A click places the caret. Ctrl or ⌘ and a click opens the link.
+- **Tables.** Cells hold lines, lists, tasks and small headings. They do not hold nested tables or images.
+- **HTML import** requires a browser. Markdown and JSON work everywhere.
+- **History** grows with every edit.

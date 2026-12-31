@@ -1,23 +1,23 @@
-name: Bug
-description: Something the editor does wrong
+name: Bug report
+description: Report a problem
 labels: [bug]
 body:
   - type: textarea
     id: steps
     attributes:
-      label: What did you do, and what happened?
-      description: The keys you pressed or the content you pasted help most.
+      label: Steps to reproduce, expected result and actual result
+      description: Include the keys pressed or the content pasted.
     validations:
       required: true
   - type: input
     id: where
     attributes:
-      label: Browser and system
+      label: Browser and operating system
       placeholder: Safari 26 on iPhone, Gboard on Android 16, Chrome 143 on Windows
     validations:
       required: true
   - type: textarea
     id: content
     attributes:
-      label: Content that shows it
-      description: Markdown, HTML or JSON, if you can share it.
+      label: Document that reproduces the problem
+      description: Markdown, HTML or JSON.

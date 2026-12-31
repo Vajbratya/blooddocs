@@ -14,7 +14,7 @@ const md = () => J(() => rubric.editor.getMarkdown());
 await p.goto(base + '/web/index.html#docs');
 await p.waitForFunction('window.rubric');
 await p.waitForTimeout(500);
-T('opens at the docs', (await md()).startsWith('# Rubric docs'));
+T('opens at the docs', (await md()).startsWith('# Documentation'));
 T('contents', (await p.locator('#toc button').count()) > 20, await p.locator('#toc button').count());
 await p.screenshot({ path: '/tmp/doc1.png' });
 const go = async (name) => {

@@ -1,35 +1,38 @@
-# Working on Rubric
+# Contributing
+
+Issues and pull requests are welcome.
+
+## Setup
 
 ```sh
-git clone https://github.com/Vajbratya/rubric && cd rubric
+git clone https://github.com/Vajbratya/rubric
+cd rubric
 npm install
-npx playwright install chromium
-npm start                 # the editor at http://localhost:8787
-npm test                  # every suite, in Chromium
-node test/run.mjs firefox,webkit type,ime     # some suites, in other browsers
+npx playwright install
+npm start        # http://localhost:8787
+npm test         # Chromium
 ```
 
-The JavaScript needs no build. The engine does: with [Blood](https://blood-lang.org) 0.0.28, `./build.sh` writes `web/rubric.wasm`, and `npm run test:engine` runs its tests.
+Run selected suites in selected browsers with `node test/run.mjs firefox,webkit type,ime`.
 
-## Where things are
+The JavaScript has no build step. The engine requires [Blood](https://blood-lang.org) 0.0.28: `./build.sh` compiles it and `npm run test:engine` runs its unit tests.
 
-| Folder                                | What is in it                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `core/`                               | The engine, in Blood. Start with `doc.blood` for the data and `ops.blood` for edits, undo and versions  |
-| `web/rubric.js`                       | The library: the engine's wrapper (`Doc`), the editor (`Editor`), and an editor without a page (`Desk`) |
-| `web/ai.js`, `web/recipes.js`         | Models as writers, and what that adds up to                                                             |
-| `web/extras.js`, `docx.js`, `sync.js` | Comments, columns and formulas, Word files, the network                                                 |
-| `web/app.js`                          | The demo app                                                                                            |
-| `server.js`                           | The server for live documents                                                                           |
-| `test/`                               | A bug that is fixed gets a test here                                                                    |
-| `bench/`                              | The comparison with other editors                                                                       |
-| `docs/source.md`                      | The docs. `npm run docs` fills in the code and the numbers                                              |
+## Project structure
 
-## Good places to start
+| Path                          | Contents                                                |
+| ----------------------------- | ------------------------------------------------------- |
+| `core/`                       | The engine, in Blood                                    |
+| `web/rubric.js`               | `Doc`, `Editor` and `Desk`                              |
+| `web/ai.js`, `web/recipes.js` | Model adapters, agents and recipes                      |
+| `web/app.js`                  | The demo application                                    |
+| `server.js`                   | The collaboration server                                |
+| `types/`                      | TypeScript definitions                                  |
+| `test/`                       | Test suites                                             |
+| `bench/`                      | Benchmarks against other editors                        |
+| `docs/source.md`              | Documentation source. Run `npm run docs` after a change |
 
-- **Phones.** The keyboards of iOS and Android are tested through the events they send. Reports from a real phone are worth a lot.
-- **A framework.** Solid, Angular and Lit have no wrapper yet. `web/svelte.js` is 25 lines.
-- **A recipe.** Something surprising that a model can do with a document, in under 40 lines.
-- **A language.** The app speaks English only.
+## Pull requests
 
-Say in the pull request what someone will notice, and keep it to one thing.
+- Keep each pull request to one change.
+- Add a test. A bug fix needs a test that fails without it.
+- Run `npx prettier --write .` and `npm test` before you push.

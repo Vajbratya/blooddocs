@@ -145,7 +145,7 @@ export const fake = () => {
   // A scripted model: `window.plan` holds the tool calls, and `window.did` what each one answered.
   const plain = sample;
   const polish = (x) =>
-    x.replace('red ink', 'crimson ink').replace('Click anywhere and write.', 'Click and write, please.');
+    x.replace('several models', 'crimson models').replace('Click anywhere and write.', 'Click and write, please.');
   const withTools = async (input, o = {}) => {
     if (/^Rewrite a text/.test(input)) return { text: polish(input.split('The text:\n')[1]), truncated: false };
     if (!o.tools) return plain(input, o);

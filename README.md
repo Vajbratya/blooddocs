@@ -5,70 +5,101 @@
   </picture>
 </p>
 
-<p align="center">
-  <b>A rich text editor where people and AI write at the same time, with any model.</b><br>
-  The engine is written in <a href="https://blood-lang.org">Blood</a> and runs as WebAssembly. No dependencies in the page.
-</p>
-
-<p align="center">
-  <a href="https://vajbratya.github.io/rubric/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
-  <a href="docs/README.md">Docs</a> &nbsp;·&nbsp;
-  <a href="docs/README.md#big-things-in-few-lines">AI recipes</a> &nbsp;·&nbsp;
-  <a href="https://x.com/nparadise0001">@nparadise0001</a> &nbsp;·&nbsp;
-  <a href="https://laudobook.com">laudobook.com</a>
-</p>
+<p align="center"><b>The AI-native rich text editor.</b></p>
 
 <p align="center">
   <a href="https://github.com/Vajbratya/rubric/actions/workflows/test.yml"><img src="https://github.com/Vajbratya/rubric/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d3160c" alt="MIT licence"></a>
+  <a href="https://github.com/Vajbratya/rubric/releases"><img src="https://img.shields.io/github/v/release/Vajbratya/rubric?color=d3160c&label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d3160c" alt="MIT license"></a>
+  <a href="types"><img src="https://img.shields.io/badge/types-included-d3160c" alt="TypeScript types included"></a>
+  <a href="https://x.com/nparadise0001"><img src="https://img.shields.io/badge/follow-%40nparadise0001-171314?logo=x" alt="Follow @nparadise0001"></a>
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" alt="Four AI writers fill one page while a person types above them, then the whole of War and Peace opens, takes a letter and turns bold" width="860"></p>
+<p align="center">
+  <a href="https://vajbratya.github.io/rubric/"><b>Live demo</b></a> &nbsp;·&nbsp;
+  <a href="docs/README.md">Documentation</a> &nbsp;·&nbsp;
+  <a href="docs/README.md#recipes">Recipes</a> &nbsp;·&nbsp;
+  <a href="#benchmarks">Benchmarks</a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-## Four models on one page, in one line
+<p align="center"><img src="docs/media/demo.gif" alt="Several AI models write in one document while a person types" width="860"></p>
+
+## Features
+
+- **Multi-agent editing.** People and any number of models write in the same document at the same time.
+- **Model agnostic.** OpenAI-compatible APIs, Anthropic, the Vercel AI SDK, Ollama, vLLM, llama.cpp, or any function that returns text.
+- **Fast at any length.** 0.4 ms per keystroke, at 100 words or at 562,490.
+- **Real-time collaboration.** CRDT sync over any transport. A WebSocket server is included.
+- **History.** Undo per author, versions, branches, merge, and review with accept and reject.
+- **Attribution.** Every character knows its author, a person or a model.
+- **Import and export.** Tiptap JSON, HTML, Markdown and Word.
+- **Batteries included.** Tables, toggles, callouts, code, math, mentions, comments, embeds, drag and drop.
+- **Framework support.** React, Vue, Svelte, web component, Node. No runtime dependencies in the browser.
+
+## Installation
+
+```sh
+npm install github:Vajbratya/rubric
+```
+
+Or run the full editor locally:
+
+```sh
+npx github:Vajbratya/rubric
+```
+
+## Quick start
 
 ```js
+import { loadEngine, Editor } from 'rubric-editor'
+import 'rubric-editor/style.css'
+
+const editor = new Editor({
+  element: document.querySelector('#editor'),
+  engine: await loadEngine(),
+  content: '# Hello world',        // Markdown, HTML or Tiptap JSON
+})
+
+editor.on('change', () => save(editor.getJSON()))
+```
+
+See the guides for [React](docs/README.md#react), [Vue, Svelte and web components](docs/README.md#vue-svelte-and-web-components), [collaboration](docs/README.md#collaboration) and [Node](docs/README.md#node).
+
+## AI
+
+```js
+import { openai, anthropic, agent, completion } from 'rubric-editor/ai'
 import { team } from 'rubric-editor/recipes'
 
-await team([gpt, gemini, claude, llama], editor, 'a field guide to octopuses')
+const gpt = openai({ url: '/api/openai', model: 'gpt-6-astra' })
+const claude = anthropic({ url: '/api/anthropic', model: 'claude-opus-5-6' })
+const local = openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' })
+
+await agent(gpt, editor, 'Fix every typo and comment on claims that need a source')
+await team([gpt, claude, local], editor, 'A field guide to octopuses')
+editor.use(completion({ model: local }))
 ```
 
-One call makes a plan. Then every section gets a writer, all of them write at once, and you keep typing in between. Each word knows who wrote it, so you can review one author, take them back, or replay the whole thing letter by letter.
+A model edits through tools that run inside the engine, under its own author id. It never receives the whole document, never locks it, and everything it does can be reviewed or reverted.
 
-That works because a model is a writer like any other here. It edits a copy under its own name, and its edits come in through the same merge that people's do.
-
-| | |
+| Recipe | Description |
 | --- | --- |
-| [A team of writers](docs/README.md#a-whole-team-on-one-page) | Several models, one page, at the same time |
-| [Three answers, keep the best](docs/README.md#three-answers-keep-the-best) | Each on its own branch. Merge the one you like |
-| [A critic](docs/README.md#a-reader-who-cannot-touch-the-text) | It can comment and cannot change a letter, because it never gets the tools that write |
-| [A live translation](docs/README.md#the-same-document-in-another-language-live) | Write on the left, and the other language follows on the right |
-| [Living blocks](docs/README.md#blocks-that-know-the-answer) | A block that holds a question and answers it from the document |
-| [A colleague](docs/README.md#a-colleague-inside-the-document) | Write `@ai sort this table by price` and go on with the next line |
-| [Ask a novel](docs/README.md#ask-a-novel) | The model searches 562,490 words through tools that run in the engine |
+| [`team`](docs/README.md#team) | Several models write one document in parallel |
+| [`branches`](docs/README.md#branches) | Alternative drafts on separate branches, merge the best |
+| [`critic`](docs/README.md#critic) | A reviewer with read and comment access only |
+| [`mirror`](docs/README.md#mirror) | A live translation, block by block |
+| [`living`](docs/README.md#living) | Blocks that answer a question from the document |
+| [`teammate`](docs/README.md#teammate) | An agent that responds to `@ai` in the text |
 
-Every recipe is between 3 and 62 lines, and you can read it whole in the docs.
-
-## Any model
-
-```js
-import { openai, anthropic, sdk, plain } from 'rubric-editor/ai'
-
-openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' })   // Ollama, LM Studio, llama.cpp, vLLM: no key
-openai({ url: '/api/ai', model: 'gpt-6-astra' })                 // GPT, Gemini, Mistral, DeepSeek, Grok, OpenRouter, Groq
-anthropic({ url: '/api/claude' })                                // Claude
-sdk({ ai, model })                                               // any provider of the Vercel AI SDK
-plain(async (prompt) => answer)                                  // any function from text to text
-```
-
-`plain` gives tools to models that have none, so even one that only knows how to talk can work through a long document.
-
-## Fast on any length
+## Benchmarks
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/speed-dark.svg">
   <img src="docs/media/speed-light.svg" alt="Typing a letter and making everything bold in War and Peace, in five editors" width="860">
 </picture>
+
+Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor.
 
 <!-- bench -->
 **1,000 blocks, 41,787 words**
@@ -92,58 +123,31 @@ plain(async (prompt) => answer)                                  // any function
 | Slate 0.148 | 1.0 s | 16 | 924 | 914 | none built in |
 <!-- /bench -->
 
-Each editor runs in a fresh page and goes through its own fastest way in. Rubric leads in all of it except the HTML of a short document, where three editors are about even. Run it yourself with `node bench/editors.mjs 1000`, or press **Race** in the [demo](https://vajbratya.github.io/rubric/). If an editor you know can do better than we made it do, please open an issue.
+Reproduce with `node bench/editors.mjs 1000`.
 
-## Start
+## Architecture
 
-The whole editor on your computer, with live editing and a model of yours:
+| | |
+| --- | --- |
+| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 222 KB WebAssembly module |
+| **View** | Renders only the blocks near the viewport. Input goes through native `beforeinput` and IME events |
+| **Storage** | One append-only log. Undo, versions, branches, review, attribution and sync all read from it |
+| **AI** | Models are authors. Their edits merge like those of any collaborator |
 
-```sh
-AI_URL=http://localhost:11434/v1 AI_MODEL=qwen3.5 npx github:Vajbratya/rubric
-```
+## Browser support
 
-In your app:
+Chromium, Firefox and WebKit. Every commit runs the [test suite](test) in all three.
 
-```sh
-npm install github:Vajbratya/rubric
-```
+## Status
 
-```js
-import { loadEngine, Editor } from 'rubric-editor'
-import { openai, agent, completion } from 'rubric-editor/ai'
-import 'rubric-editor/style.css'
+Beta. The API can change before 1.0. The engine is built with Blood 0.0.28, a pre-1.0 compiler. See [Limitations](docs/README.md#limitations).
 
-const model = openai({ url: '/api/ai', model: 'any-model' })
-const editor = new Editor({
-  element: document.querySelector('#page'),
-  engine: await loadEngine(),
-  content: '# Hello\n\nMarkdown, HTML or Tiptap JSON',
-  extensions: [completion({ model })],        // grey words after the caret, Tab takes them
-})
+## Contributing
 
-await agent(model, editor, 'Fix every typo, and leave a comment where a fact looks wrong')
-```
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues through [SECURITY.md](SECURITY.md).
 
-There are wrappers for [React](docs/README.md#react), [Vue, Svelte and plain HTML](docs/README.md#vue-svelte-or-no-framework), a [server](docs/README.md#editing-together) for live documents, and an [editor without a page](docs/README.md#on-a-server) for agents in Node.
+## License
 
-## One log behind everything
+[MIT](LICENSE)
 
-Undo, versions, branches, review, authors, comments and live editing are seven views of the same list of edits. So all of them work offline, and all of them merge.
-
-- **Versions**: drag back through every letter ever typed. It costs what the edits touched, whatever the length
-- **Branches**: a copy that grows on its own and merges without conflicts
-- **Review**: what came and went since any version, kept or taken back piece by piece
-- **Together**: a change is a few bytes. Any channel works, in any order
-- **In and out**: Tiptap JSON, HTML, Markdown and Word files
-
-Tables with merged cells, lists in cells, toggles, formulas, mentions, emoji, colours, columns you can drag, and block handles are in the box.
-
-## How sure is it?
-
-`npm test` runs the suites in Chromium, Firefox and WebKit. The engine is tested with thousands of random sessions of several people who edit offline and merge in any order, with every state compared, and with damaged and hostile input. Before this went public, two AI reviewers spent an hour trying to break it. What they broke is fixed and [has a test](test).
-
-Two things to know. Blood is younger than 1.0, and its authors do not recommend it for production yet. And the keyboards of iOS and Android are tested through the events they send, so a report from a real phone helps a lot. The rest is under [What to know](docs/README.md#what-to-know-before-you-use-it).
-
-## Contact
-
-[@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com) · [Issues](https://github.com/Vajbratya/rubric/issues) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
+<p align="center"><a href="https://x.com/nparadise0001">@nparadise0001</a> &nbsp;·&nbsp; <a href="https://laudobook.com">laudobook.com</a></p>

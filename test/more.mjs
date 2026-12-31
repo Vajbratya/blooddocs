@@ -259,12 +259,12 @@ await p.waitForTimeout(500);
 await p.screenshot({ path: '/tmp/b-ai.png' });
 T(
   'AI edits',
-  (await md(p)).includes('crimson ink') &&
+  (await md(p)).includes('crimson models') &&
     (await p.locator('ins').count()) >= 2 &&
     (await p.locator('del').count()) >= 1,
 );
 await p.click('text=Take all back');
-T('AI undone', (await md(p)).includes('in red ink') && !(await md(p)).includes('crimson'));
+T('AI undone', (await md(p)).includes('and several models') && !(await md(p)).includes('crimson'));
 // AI writes in three places while a person types in a fourth
 await p.click('#act-open');
 await p.click('text=New page');
