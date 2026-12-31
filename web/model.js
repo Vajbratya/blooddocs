@@ -1,4 +1,5 @@
 import { anthropic, openai } from './ai.js';
+import { choice } from './choice.js';
 import { local } from './store.js';
 
 /** Which model answers. On claude.ai the page has one. `node server.js` can bring one. Anywhere else
@@ -55,9 +56,7 @@ export function choose(h, use) {
   };
   const list = h('datalist', { id: 'model-names' });
   let asked = was?.url ?? '';
-  const other = h('option', { value: '' }, 'Another service');
-  const where = h(
-    'select',
+  const where = choice(
     {
       'aria-label': 'Service',
       onchange: () => {
@@ -68,8 +67,7 @@ export function choose(h, use) {
         (where.value ? (/localhost/.test(where.value) ? model : key) : url).focus();
       },
     },
-    ...SERVICES.map(([n, u]) => h('option', { value: u }, n)),
-    other,
+    [...SERVICES.map(([n, u]) => [u, n]), ['', 'Another service']],
   );
   const [url, urlL] = field('Address', {
     type: 'url',

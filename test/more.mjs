@@ -534,7 +534,8 @@ await p.waitForTimeout(300);
   for (const k of ['a', 'Backspace', 'Tab']) await p.keyboard.press(k);
   T('fields keep their keys', (await md(p)) === was);
 }
-await p.selectOption('#race-size', '1000');
+await p.click('#race-size');
+await p.click('.choices button >> nth=0');
 await p.click('#race-go');
 await p.waitForFunction(() => document.querySelector('#race-go').textContent === 'Run it again', null, {
   timeout: 90000,

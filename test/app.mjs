@@ -199,6 +199,18 @@ await K('Enter', 'Enter');
 await p.waitForTimeout(200);
 await shot('hit');
 await K('Escape');
+// Undo with nothing focused.
+{
+  await p.evaluate(() => rubric.editor.setContent('# One\n\ntwo'));
+  await p.click('.rb-heading1 + .rb-paragraph');
+  const was = await md();
+  await W('zz');
+  await p.evaluate(() => document.activeElement.blur());
+  await K('Control+z');
+  T('undo without focus', (await md()) === was);
+  await K('Control+Shift+z');
+  T('redo without focus', (await md()) !== was);
+}
 // Keys that come faster than the screen: nothing is drawn between the slash and Enter.
 await p.evaluate(() => {
   const e = rubric.editor;

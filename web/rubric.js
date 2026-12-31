@@ -3148,6 +3148,7 @@ export const base = {
     'Mod-z': (ed) => ed.exec('undo'),
     'Mod-Shift-z': (ed) => ed.exec('redo'),
     'Mod-y': (ed) => ed.exec('redo'),
+    ...(mac && { 'Ctrl-z': (ed) => ed.exec('undo'), 'Ctrl-Shift-z': (ed) => ed.exec('redo') }),
     'Mod-a': (ed) => {
       const s = ed.state;
       const n = ed.doc.info(s.focus).length;

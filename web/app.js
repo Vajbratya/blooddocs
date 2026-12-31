@@ -8,6 +8,7 @@ import { sync } from './sync.js';
 import { branches, critic, living, mirror, team, teammate } from './recipes.js';
 import { EMOJI } from './emoji.js';
 import { race, JOBS } from './race.js';
+import { choice } from './choice.js';
 import { guide, GUIDE_AUTHOR, GUIDE_TIME } from './guide.js';
 
 const $ = (s) => document.querySelector(s);
@@ -208,13 +209,11 @@ let book;
 const getBook = () => (book ??= fetch(new URL('./war-and-peace.txt', import.meta.url)).then((r) => r.text()));
 const raceBlock = once(() => {
   const rows = {};
-  const sel = h(
-    'select',
-    { id: 'race-size', 'aria-label': 'Document size' },
-    h('option', { value: 1000 }, 'First 1,000 blocks of War and Peace'),
-    h('option', { value: 4000, selected: true }, 'First 4,000 blocks'),
-    h('option', { value: 99999 }, 'All 11,723 blocks (page stalls while Tiptap works)'),
-  );
+  const sel = choice({ id: 'race-size', 'aria-label': 'Document size' }, [
+    [1000, 'First 1,000 blocks of War and Peace'],
+    [4000, 'First 4,000 blocks', true],
+    [99999, 'All 11,723 blocks (page stalls while Tiptap works)'],
+  ]);
   const go = h('button', { className: 'go main', id: 'race-go' }, 'Run it here');
   const note = h('p');
   const list = h('div');
@@ -546,8 +545,7 @@ const run = (f) => () => {
   f(act);
   if (document.activeElement !== act.root && !document.activeElement?.closest?.('#pops')) act.showCaret();
 };
-const pick = h(
-  'select',
+const pick = choice(
   {
     id: 'kind',
     'aria-label': 'Block type',
@@ -556,9 +554,7 @@ const pick = h(
       act.showCaret();
     },
   },
-  Object.entries(names)
-    .filter(([k]) => k !== 'row')
-    .map(([k, v]) => h('option', { value: k }, v)),
+  Object.entries(names).filter(([k]) => k !== 'row'),
 );
 const btn = (icon, label, f, key) => {
   const b = h(
@@ -1261,6 +1257,17 @@ const suggest = {
     act.intercept = null;
   },
 };
+
+// The editor's keys work with nothing focused too, after a click beside the text for example.
+document.addEventListener('keydown', (e) => {
+  const at = document.activeElement;
+  if (e.defaultPrevented || !act || (at && at !== document.body && !at.matches('button'))) return;
+  if (document.querySelector('dialog[open]') || pops.firstChild || !(e.ctrlKey || e.metaKey) || e.key.length > 1)
+    return;
+  if (!/^[zybiukeh]$/i.test(e.key)) return;
+  act.key(e);
+  if (e.defaultPrevented) act.showCaret();
+});
 
 // The menu follows the text once per frame. A key can come sooner than that, so the ones that the
 // menu answers bring it up to date first.
