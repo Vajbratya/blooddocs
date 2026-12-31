@@ -1,6 +1,6 @@
 import { open, srv, engine, base } from './harness.mjs';
 import fs from 'fs';
-import { execFileSync as sh } from 'child_process';
+import { execFileSync as sh, spawnSync } from 'child_process';
 const { b, p, c } = await open('/test/page.html');
 await p.waitForFunction('window.ready');
 p.setDefaultTimeout(5000);
@@ -230,7 +230,9 @@ const strip = (n) => {
   return n;
 };
 eq('docx round trip', flat(strip(back[0]).content), flat(strip(JSON.parse(JSON.stringify(src))).content));
-if (engine === 'chromium') {
+const python = spawnSync('python3', ['-c', 'import docx']).status === 0;
+if (engine === 'chromium' && !python) console.log('python-docx is not installed, so its check is left out');
+if (engine === 'chromium' && python) {
   eq(
     'python-docx reads it',
     sh('python3', [
@@ -250,7 +252,7 @@ const word = await J(
     ed.setContent(await fromDocx(new Uint8Array(a)));
     return [ed.getMarkdown(), JSON.stringify(ed.getJSON())];
   },
-  [...fs.readFileSync('/tmp/word.docx')],
+  [...fs.readFileSync(new URL('word.docx', import.meta.url))],
 );
 T(
   'a file from Word’s own template',

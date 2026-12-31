@@ -102,7 +102,10 @@ T('the document goes on', await until(() => ana.text() === 'hello there'), ana.t
 // ── on disk ───────────────────────────────────────────────────────────────────────────────
 
 for (const x of [ana, bia, odd]) x.ws.close();
-T('saved when everyone leaves', await until(() => fs.existsSync(path.join(dir, 'plan.rubric')) && !fs.existsSync(path.join(dir, 'plan.rubric.new'))));
+T(
+  'saved when everyone leaves',
+  await until(() => fs.existsSync(path.join(dir, 'plan.rubric')) && !fs.existsSync(path.join(dir, 'plan.rubric.new'))),
+);
 await wait(100);
 let caio = await join('plan');
 T('and read again', await until(() => caio.text() === 'hello there'), caio.text());

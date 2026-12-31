@@ -1,6 +1,7 @@
 import { open, srv, base, engine } from './harness.mjs';
 import { fake } from './fake.mjs';
 import fs from 'fs';
+import { fileURLToPath } from 'node:url';
 let ok = 0,
   bad = 0;
 const T = (n, x, i = '') => {
@@ -234,12 +235,10 @@ T(
   (await J(p, () => savedFiles.map((x) => x.filename).join())) === 'My page.docx,My page.md,My page.html,My page.json',
   await J(p, () => savedFiles.map((x) => x.filename).join()),
 );
-if (fs.existsSync('/tmp/word.docx')) {
-  await p.setInputFiles('#paper', '/tmp/word.docx');
-  await p.waitForTimeout(500);
-  T('opens Word', (await md(p)).startsWith('# Plan\n\n## Second'), await md(p));
-  await p.screenshot({ path: '/tmp/b-word.png' });
-}
+await p.setInputFiles('#paper', fileURLToPath(new URL('word.docx', import.meta.url)));
+await p.waitForTimeout(500);
+T('opens Word', (await md(p)).startsWith('# Plan\n\n## Second'), await md(p));
+await p.screenshot({ path: '/tmp/b-word.png' });
 await p.setInputFiles('#pic', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') });
 await p.waitForTimeout(200);
 T('picture stored', (await md(p)).includes('/web/app.css?pic'), await md(p));

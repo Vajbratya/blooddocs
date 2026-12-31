@@ -14,12 +14,13 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: pip install --user --break-system-packages python-docx
       - run: npx tsc -p test
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node test/run.mjs ${{ matrix.browser }}

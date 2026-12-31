@@ -13,17 +13,17 @@ The JavaScript needs no build. The engine does: with [Blood](https://blood-lang.
 
 ## Where things are
 
-| Folder | What is in it |
-| --- | --- |
-| `core/` | The engine, in Blood. Start with `doc.blood` for the data and `ops.blood` for edits, undo and versions |
-| `web/rubric.js` | The library: the engine's wrapper (`Doc`), the editor (`Editor`), and an editor without a page (`Desk`) |
-| `web/ai.js`, `web/recipes.js` | Models as writers, and what that adds up to |
-| `web/extras.js`, `docx.js`, `sync.js` | Comments, columns and formulas, Word files, the network |
-| `web/app.js` | The demo app |
-| `server.js` | The server for live documents |
-| `test/` | A bug that is fixed gets a test here |
-| `bench/` | The comparison with other editors |
-| `docs/source.md` | The docs. `npm run docs` fills in the code and the numbers |
+| Folder                                | What is in it                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `core/`                               | The engine, in Blood. Start with `doc.blood` for the data and `ops.blood` for edits, undo and versions  |
+| `web/rubric.js`                       | The library: the engine's wrapper (`Doc`), the editor (`Editor`), and an editor without a page (`Desk`) |
+| `web/ai.js`, `web/recipes.js`         | Models as writers, and what that adds up to                                                             |
+| `web/extras.js`, `docx.js`, `sync.js` | Comments, columns and formulas, Word files, the network                                                 |
+| `web/app.js`                          | The demo app                                                                                            |
+| `server.js`                           | The server for live documents                                                                           |
+| `test/`                               | A bug that is fixed gets a test here                                                                    |
+| `bench/`                              | The comparison with other editors                                                                       |
+| `docs/source.md`                      | The docs. `npm run docs` fills in the code and the numbers                                              |
 
 ## Good places to start
 

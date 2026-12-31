@@ -199,6 +199,16 @@ await K('Enter', 'Enter');
 await p.waitForTimeout(200);
 await shot('hit');
 await K('Escape');
+// Keys that come faster than the screen: nothing is drawn between the slash and Enter.
+await p.evaluate(() => {
+  const e = rubric.editor;
+  e.setContent('');
+  e.focus('start');
+  for (const c of '/todo') e.run((d) => d.insert(c, 1));
+  e.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  e.run((d) => d.insert('in time', 1));
+});
+T('menu before a frame', (await md()).trim() === '- [ ] in time', await md());
 console.log(engine, 'app ok', ok, 'bad', bad, 'errs', p.errs.length);
 await b.close();
 srv.close();

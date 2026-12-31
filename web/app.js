@@ -1262,6 +1262,16 @@ const suggest = {
   },
 };
 
+// The menu follows the text once per frame. A key can come sooner than that, so the ones that the
+// menu answers bring it up to date first.
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (act && !e.isComposing && /^(Enter|Tab|Escape|ArrowUp|ArrowDown)$/.test(e.key)) suggest.look();
+  },
+  true,
+);
+
 const coarse = matchMedia('(pointer: coarse)').matches;
 const bubble = {
   el: null,
