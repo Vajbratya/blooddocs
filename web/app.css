@@ -797,7 +797,7 @@ footer #saved {
   margin-left: -0.03em;
   clip-path: inset(-100px -100vmax -0.5px);
 }
-#desk:has(> #main.front) {
+#desk:not(.two):has(> #main.front) {
   grid-template-columns: minmax(0, 1fr);
 }
 #desk:has(> #main.front) #toc {
