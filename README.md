@@ -7,7 +7,8 @@
 
 <p align="center">
   <b>An open source Google Docs-style editor, written in <a href="https://blood-lang.org">Blood</a>.</b><br>
-  People and AI models write on the same page. The whole engine is 247 KB and makes all of War and Peace bold in 10 ms.
+  War and Peace has 3.2 million characters and <a href="https://support.google.com/drive/answer/37603">Google Docs stops at 1.02 million</a>.<br>
+  Here the whole novel opens in 72 ms and turns bold in 10. The engine is 247 KB.
 </p>
 
 <p align="center">

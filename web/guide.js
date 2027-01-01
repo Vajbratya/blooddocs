@@ -4,7 +4,7 @@ export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
 export const guide = `# Blood Docs
 
-A Google Docs-style editor for people and AI, written in [Blood](https://blood-lang.org). The whole engine is 247 KB and makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 seconds.
+War and Peace doesn't fit in Google Docs. It fits here. A Google Docs-style editor for people and AI, written in [Blood](https://blood-lang.org), with an engine of 247 KB.
 
 [GitHub](https://github.com/Vajbratya/blooddocs) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
