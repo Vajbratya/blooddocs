@@ -29,7 +29,7 @@ T(
 );
 await p.evaluate(() => (blooddocs.editor.scroller.scrollTop = 0));
 await p.waitForTimeout(150);
-await p.click('.rb-heading1 + .rb-paragraph', { position: { x: 600, y: 90 } });
+await p.click('.rb-heading1 + .rb-paragraph', { position: { x: 400, y: 55 } });
 await K('End');
 await W(' Hello there.', { delay: 15 });
 T('typed', (await md()).includes('seconds. Hello there.'), (await md()).slice(0, 400));
