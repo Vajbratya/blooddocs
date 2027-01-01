@@ -816,6 +816,21 @@ footer #saved {
   text-decoration-color: currentColor;
   text-decoration-thickness: 1.5px;
 }
+/* The war behind the title draws the red itself, and lets it drip. */
+.alive :is(.rb-heading1.rb-top, .rb-lead) {
+  background: none;
+  box-shadow: none;
+}
+.leap {
+  position: fixed;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+}
+.leap canvas {
+  position: absolute;
+  transform-origin: 80% 42%;
+}
 @media (max-width: 760px) {
   .guide .rb-page {
     font-size: 17px;

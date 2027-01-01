@@ -8,6 +8,7 @@
 - Hussars, grenadiers and Napoleon. Cannon balls and grenades open walls, and the map, which is text, changes with them.
 - Any text can be the screen of the game: **Play your own text**, or **Play this page** in the Open menu. A link holds the text and opens the same battle.
 - Bread and powder, drums, and a result to post.
+- The cover of the guide is a window on the war, which plays by itself behind the title. A click on it fires.
 
 ## 0.5.0
 

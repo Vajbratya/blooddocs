@@ -3,7 +3,7 @@
  *  the game has to remember is kept in that edit, and its numbers and its map are text, so undo takes
  *  back the game, and typing changes it. */
 /** `#` is a wall, `>` `<` `^` `v` is where you start and where you look. */
-const MAPS = [
+export const MAPS = [
   `##########################
 #>.......................#
 #..####..##..##..####....#
@@ -415,7 +415,9 @@ export async function play(ed, { host, own = null, more = () => [], tell = () =>
     show();
     ed.st = null;
   };
+  let mending = false;
   const dress = () => {
+    const tall = high / (screen.length || 1);
     for (const v of ed.shown ?? []) {
       const c =
         v.id === hud
@@ -431,6 +433,16 @@ export async function play(ed, { host, own = null, more = () => [], tell = () =>
         v.el.classList.remove('war-px', 'war-hud', 'war-hint', 'war-map', 'war-text');
         v.el.classList.add(c);
       }
+    }
+    // A font that arrives makes the editor guess all heights again, and these it cannot guess.
+    if (!mending && (ed.shown ?? []).some((v) => v.row < screen.length && v.h > tall * 1.5)) {
+      mending = true;
+      queueMicrotask(() => {
+        if (ed.gone) return;
+        for (const id of screen) doc.measured(id, tall);
+        ed.draw();
+        mending = false;
+      });
     }
   };
   const off = [ed.on('blocks', dress)];
@@ -1041,8 +1053,12 @@ export async function play(ed, { host, own = null, more = () => [], tell = () =>
   write();
   // The first picture has to wait until every line is on the page.
   await new Promise((ok) => {
-    const wait = (n) =>
-      n && !ed.gone && screen.some((id) => !ed.views.has(id)) ? requestAnimationFrame(() => wait(n - 1)) : ok();
+    // Not by animation frames: while the cover turns into the game there are none.
+    const wait = (n) => {
+      if (!n || ed.gone || screen.every((id) => ed.views.has(id))) return ok();
+      ed.draw();
+      setTimeout(wait, 12, n - 1);
+    };
     wait(60);
   });
   if (ed.gone) return null;

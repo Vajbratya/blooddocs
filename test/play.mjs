@@ -9,6 +9,8 @@ const T = (name, good, info = '') => {
   console.log('FAIL', engine, name, JSON.stringify(info)?.slice(0, 400));
 };
 const { b, p } = await open('/web/index.html');
+await p.waitForSelector('.cover');
+T('the cover is alive', await p.evaluate(() => document.querySelector('.cover').width > 300));
 await p.locator('.rb-lead a[href$="#play"]').click();
 const until = (f, a) => p.waitForFunction(f, a, { timeout: 30000 * (+process.env.SLOW || 1) });
 await until(() => blooddocs.page === 'play' && blooddocs.game);
@@ -31,6 +33,7 @@ const look = () =>
     };
   });
 let s = await look();
+T('the cover leaves with its page', (await p.locator('.cover').count()) === 0);
 T('opens with a picture', s.lines > 40 && s.colors > 2 && s.phase === 'idle' && !s.undos, s);
 T('the address names it', (await p.evaluate(() => location.hash)) === '#play');
 

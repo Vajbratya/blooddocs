@@ -585,6 +585,28 @@ const open = async (id, content) => {
   toc();
   ui();
   changed(ed);
+  // The cover comes to life when the page is there.
+  if (id === GUIDE) import('./cover.js').then((m) => page === id && m.cover(ed)).catch(() => {});
+};
+/** From the cover into the game: the picture on it comes closer until you are in it. */
+const toWar = () => {
+  const c = $('.cover');
+  if (!c || matchMedia('(prefers-reduced-motion: reduce)').matches) return open(PLAY);
+  const a = c.getBoundingClientRect();
+  const d = $('#desk').getBoundingClientRect();
+  const last = h('canvas', { width: c.width, height: c.height });
+  last.getContext('2d').drawImage(c, 0, 0);
+  last.style.cssText = `left:${a.left - d.left}px;top:${a.top - d.top}px;width:${a.width}px;height:${a.height}px`;
+  const leap = h('div', { className: 'leap', 'aria-hidden': 'true' }, last);
+  leap.style.cssText = `left:${d.left}px;top:${d.top}px;width:${d.width}px;height:${d.height}px`;
+  document.body.append(leap);
+  open(PLAY);
+  const o = { duration: 850, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'forwards' };
+  last.animate([{ transform: 'none' }, { transform: 'scale(4.2)' }], o);
+  leap.animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], o).finished.then(
+    () => leap.remove(),
+    () => leap.remove(),
+  );
 };
 const titleOf = () => {
   for (let id = 0, i = 0; id !== null && i < 20; id = ed.doc.next(id), i++) {
@@ -859,7 +881,7 @@ const download = async (kind) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 const acts = {
-  Play: () => open(PLAY),
+  Play: () => toWar(),
   Open: () => {
     const own = [...keeper.pages].sort((a, b) => b[1].at - a[1].at).slice(0, 12);
     const old = store.keys().filter((k) => k.startsWith('doc.'));
@@ -2919,7 +2941,7 @@ document.addEventListener(
     if (!a || !a.closest('.blooddocs')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    open(PLAY);
+    toWar();
   },
   true,
 );
