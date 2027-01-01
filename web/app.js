@@ -608,6 +608,9 @@ const toWar = () => {
     () => leap.remove(),
   );
 };
+/** An example for those who review documents, as a page of the reader. */
+const CONTRACT = 'p-contract';
+const toContract = () => import('./contract.js').then((m) => open(CONTRACT, m.contract));
 const titleOf = () => {
   for (let id = 0, i = 0; id !== null && i < 20; id = ed.doc.next(id), i++) {
     const t = ed.doc
@@ -896,6 +899,7 @@ const acts = {
         ['quote', 'The guide', () => open(GUIDE)],
         ['book', 'The docs', () => open(DOCS)],
         ['text', 'War and Peace', () => open(BOOK), '562,000 words'],
+        ['page', 'A contract with changes', () => toContract(), 'From the other side'],
         ['play', 'The war part', () => open(PLAY), 'A game in the text'],
         ...(page === PLAY
           ? []
@@ -2937,15 +2941,16 @@ document.addEventListener('visibilitychange', () => document.hidden && ed?.save(
 
 // ── begin ─────────────────────────────────────────────────────────────────────────────────
 
-// A link to the game opens it here, without Ctrl.
+// A link to the game or to the contract opens it here, without Ctrl.
 document.addEventListener(
   'click',
   (e) => {
-    const a = e.target.closest?.('a[href$="#play"]');
+    const a = e.target.closest?.(`a[href$="#play"], a[href$="#${CONTRACT}"]`);
     if (!a || !a.closest('.blooddocs')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    toWar();
+    if (a.hash === '#' + CONTRACT) toContract();
+    else toWar();
   },
   true,
 );
@@ -2961,6 +2966,7 @@ addEventListener('hashchange', () => {
 });
 const words = await sent(asked);
 if (words) await open(PLAY, words);
+else if (asked === CONTRACT) await toContract();
 else
   await open(
     /^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK

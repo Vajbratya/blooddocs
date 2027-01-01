@@ -8,6 +8,8 @@
 - Hussars, grenadiers and Napoleon. Cannon balls and grenades open walls, and the map, which is text, changes with them.
 - Any text can be the screen of the game: **Play your own text**, or **Play this page** in the Open menu. A link holds the text and opens the same battle.
 - Bread and powder, drums, and a result to post.
+- An example contract with tracked changes and comments, at `#p-contract` and in the Open menu.
+- Comparisons treat amounts such as `$4,000` as one word, and join changes that only a space separates.
 - The cover of the guide is a battle in miniature: two armies fight over the first line of the novel, its letters fly when a shell lands, and who falls feeds the blood that runs down the page. A click calls a shell.
 
 ## 0.5.0

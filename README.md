@@ -118,13 +118,13 @@ A model edits through tools that run inside the engine, under its own author id.
 
 ## Compared with Tiptap
 
-Everything below is in this repository under the MIT license. The last column is what the [Tiptap documentation](https://tiptap.dev/docs/editor/extensions/overview) lists for each feature, as of December 2026.
+Everything below is in this repository under the MIT license. The last column is what the [Tiptap documentation](https://tiptap.dev/docs/editor/extensions/overview) lists for each feature, as of December 2026. Prices are from its [pricing page](https://tiptap.dev/pricing) on January 1, 2027, billed annually.
 
 | | Blood Docs | Tiptap |
 | --- | :---: | --- |
 | AI agents that edit the document | ✓ | Paid add-on |
-| Tracked changes | ✓ | Paid add-on |
-| Compare documents | ✓ | Paid add-on |
+| Tracked changes | ✓ | Paid add-on, $2,988 a year |
+| Compare documents | ✓ | Paid add-on, from $35,628 a year |
 | Comments | ✓ | Start plan |
 | Version history | ✓ Every edit | Start plan, snapshots |
 | Word import and export | ✓ | Start plan |
@@ -144,6 +144,18 @@ Everything below is in this repository under the MIT license. The last column is
 | Make War and Peace bold | 9.5 ms | 8.6 s |
 
 Tiptap has a hosted cloud, a larger ecosystem and years of production use. Blood Docs reads and writes Tiptap JSON, so documents move in both directions.
+
+## For companies
+
+[Open a contract that came back with changes](https://vajbratya.github.io/blooddocs/#p-contract), and accept or reject each one.
+
+- **Redlines.** Compare two versions, or a Word file with the page. The differences are tracked changes, and Word files keep them in both directions.
+- **Audit trail.** Every edit is in one append-only log with its author and time. Open the document as it was after any of them.
+- **AI under review.** A model can suggest instead of write. Its changes carry its name and wait for a person.
+- **Templates.** Lock the clauses and leave the variables open.
+- **Access.** [One function](docs/README.md#collaboration) on your server decides who reads and who writes each document.
+- **Your servers.** Documents are files in a folder that you choose, without an account or a cloud.
+- **Integration.** An [HTTP API](docs/README.md#http-api-and-webhooks) returns Word, OpenDocument, EPUB, HTML, Markdown or JSON, and accepts Markdown or JSON. Webhooks are signed with HMAC.
 
 ## Benchmarks
 

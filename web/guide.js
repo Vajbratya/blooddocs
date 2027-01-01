@@ -38,6 +38,33 @@ The same document and the same operations in Blood Docs and Tiptap 3.35.4:
 
 <!--embed {"kind":"race"}-->
 
+## Compared with Tiptap
+
+| | Blood Docs | Tiptap |
+| --- | --- | --- |
+| Make 562,490 words bold | 9.5 ms | 8.6 s |
+| Undo it | 5.4 ms | 10.5 s |
+| Tracked changes | Included | $2,988 a year |
+| Compare two documents | Included | From $35,628 a year |
+| AI agents that edit the page | Included | Paid add-on |
+| Several models writing at once | Included | Not listed |
+| Branch a document and merge it | Included | Not listed |
+| The author of every character | Included | Not listed |
+
+Everything in the first column is in one package, under the MIT license. Prices are from the [Tiptap pricing page](https://tiptap.dev/pricing) on January 1, 2027, billed annually. Its features are as its documentation lists them. Tiptap has a hosted cloud, a larger ecosystem and years of production use. Documents move in both directions as Tiptap JSON.
+
+## For companies
+
+[Open a contract that came back with changes](#p-contract)
+
+- **Redlines.** Compare two versions, or a Word file with the page. The differences are tracked changes, and a download to Word keeps them.
+- **Audit trail.** Every edit is in one log with its author and time. Look at the document as it was after any of them.
+- **AI under review.** A model can suggest instead of write. Its changes carry its name and wait for a person.
+- **Templates.** Lock the clauses and leave the variables open.
+- **Access.** One function on your server decides who reads and who writes each document.
+- **Your servers.** Documents are files in a folder that you choose, without an account or a cloud.
+- **Integration.** An HTTP API returns Word, EPUB, HTML, Markdown or JSON, and accepts Markdown or JSON. A signed webhook reports each save.
+
 ## Architecture
 
 The engine is written in Blood and compiled to WebAssembly. Every edit is an entry in an append-only log. Characters keep their identity after they are deleted, and all features read from the same log.

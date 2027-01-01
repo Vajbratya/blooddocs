@@ -19,7 +19,7 @@ const first = await md();
 await p.evaluate(() => {
   const e = blooddocs.editor;
   const l = e.doc.list('outline');
-  e.scroller.scrollTop = e.doc.top(l[l.length - 6]);
+  e.scroller.scrollTop = e.doc.top(l.find((id, i) => !(i % 2) && e.doc.text(id) === 'Performance'));
 });
 await p.waitForTimeout(200);
 T(
@@ -274,6 +274,17 @@ await K('Control+z');
 T('undo after reload', (await md()).trim() === 'kept', await md());
 await K('Control+Shift+z');
 T('redo after reload', (await md()).trim() === 'kept and more', await md());
+// A contract that came back with changes
+await p.goto(p.url().split('#')[0] + '#p-contract');
+await p.reload();
+await p.waitForFunction(() => window.blooddocs?.page === 'p-contract' && blooddocs.editor.comments.list().length === 3);
+T('contract', await p.evaluate(() => blooddocs.editor.doc.list('changes').length === 6));
+await p.click('#review >> text=Accept all');
+T(
+  'contract accepted',
+  (await md()).includes('| Platform | $4,600 |') && !(await md()).includes('24 hours'),
+  await md(),
+);
 console.log(engine, 'app ok', ok, 'bad', bad, 'errs', p.errs.length);
 await b.close();
 srv.close();

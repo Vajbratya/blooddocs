@@ -10,7 +10,7 @@ import { TYPES } from './blooddocs.js';
 
 /** Word by word, what to change to turn `a` into `b`: [from, to, text], last change first. */
 export const diff = (a, b) => {
-  const cut = (s) => s.match(/\s+|[\p{L}\p{N}_'’]+|[^\s]/gu) ?? [];
+  const cut = (s) => s.match(/\s+|\p{Sc}?\d+(?:[.,]\d+)*%?|[\p{L}\p{N}_'’]+|[^\s]/gu) ?? [];
   const x = cut(a);
   const y = cut(b);
   if (x.length * y.length > 4e6) return [[0, a.length, b]];
@@ -38,6 +38,13 @@ export const diff = (a, b) => {
       at += x[i++].length;
       cur[1] = at;
     }
+  }
+  // Two changes with only a space between them read better as one.
+  for (let n = out.length - 1; n > 0; n--) {
+    const [p, q] = [out[n - 1], out[n]];
+    const gap = a.slice(p[1], q[0]);
+    if (gap.trim() || !(q[1] - q[0] + p[1] - p[0]) || !(p[2] + q[2])) continue;
+    out.splice(n - 1, 2, [p[0], q[1], p[2] + gap + q[2]]);
   }
   return out.reverse();
 };
