@@ -2562,25 +2562,28 @@ export class Editor {
       this.scroller.prepend(c);
     }
     // Reads come first, so that the browser does one layout for all of them.
+    const home = this.scroller.getBoundingClientRect();
+    const zero = home.top - this.scroller.scrollTop;
     let y0 = Infinity;
     let y1 = 0;
     for (const v of list) {
       const { el, body } = v;
-      v.up = el.offsetTop;
-      v.tallness = el.offsetHeight;
-      const at = `${this.width} ${v.tallness} ${this.fonts ?? 0} ${v.text}`;
+      const a = el.getBoundingClientRect();
+      v.up = a.top - zero;
+      v.tallness = a.height;
+      const at = `${this.width} ${v.tallness.toFixed(1)} ${this.fonts ?? 0} ${v.text}`;
       if (v.at !== at) {
         v.at = at;
         v.lines = this.measure(v);
-        const a = el.getBoundingClientRect();
         const b = body.getBoundingClientRect();
-        v.in = [b.left - a.left + el.offsetLeft, b.top - a.top];
+        v.in = [b.left - home.left, b.top - a.top];
       }
       y0 = Math.min(y0, v.up);
       y1 = Math.max(y1, v.up + v.tallness);
     }
+    y0 = Math.floor(y0);
     const w = this.scroller.clientWidth;
-    const h = Math.min(y1 - y0, 6000);
+    const h = Math.ceil(Math.min(y1 - y0, 6000));
     const k = Math.min(devicePixelRatio || 1, 2);
     if (c.w !== w || c.h !== h || c.k !== k || c.y !== y0) {
       Object.assign(c, { w, h, k, y: y0, width: Math.round(w * k), height: Math.round(h * k) });
