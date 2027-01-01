@@ -55,6 +55,7 @@ export async function cover(ed) {
     if (!e || ed.past != null) return false;
     const nw = box.clientWidth;
     const nh = Math.round(e.getBoundingClientRect().bottom - box.getBoundingClientRect().top + box.scrollTop);
+    if (nw < 1 || nh < 1) return false;
     if (nw === w && nh === h) return true;
     w = nw;
     h = nh;

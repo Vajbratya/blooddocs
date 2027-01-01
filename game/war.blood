@@ -366,7 +366,7 @@ fn War.attack(mut g: War, c: f32, s: f32) -> u32 {
         return ev
     }
     // How wide it takes at a distance, and how far.
-    let (wide, grow, far) = if g.arm == BLUNDERBUSS { (0.35f32, 0.3f32, 6.0f32) } else if g.arm == SABRE { (0.5f32, 0.7f32, 1.7f32) } else if g.arm == PEN { (0.4f32, 0.34f32, 20.0f32) } else { (0.3f32, 0.012f32, 30.0f32) }
+    let (wide, grow, far) = if g.arm == BLUNDERBUSS { (0.35f32, 0.3f32, 6.0f32) } else if g.arm == SABRE { (0.5f32, 0.7f32, 1.7f32) } else if g.arm == PEN { (0.4f32, 0.72f32, 20.0f32) } else { (0.3f32, 0.012f32, 30.0f32) }
     let harm: u8 = if g.arm == MUSKET { 3 } else if g.arm == BLUNDERBUSS { 2 } else if g.arm == SABRE { 2 } else if g.arm == PEN { 4 } else { 1 }
     let most: u32 = if g.arm == PISTOL { 1 } else if g.arm == MUSKET { 3 } else { 60 }
     // The nearest first.

@@ -260,7 +260,8 @@ export const nameOf = (t) => {
     .split('\n')[0]
     .replace(/\s+/g, ' ')
     .replace(/^[#>*\-\s]+/, '');
-  return s.length > 34 ? s.slice(0, 32).replace(/\s+\S*$/, '') + '…' : s;
+  const first = s.match(/^(.{4,34}?)[.!?:,]\s/)?.[1] ?? s;
+  return first.length > 34 ? first.slice(0, 32).replace(/\s+\S*$/, '') + '…' : first;
 };
 
 const say = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
