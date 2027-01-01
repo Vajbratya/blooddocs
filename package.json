@@ -1,6 +1,6 @@
 {
   "name": "blooddocs",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A Google Docs-style editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
   "type": "module",
   "license": "MIT",

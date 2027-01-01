@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+
+- Five more weapons in the game. What you hold is a word on the page, and typing another one changes it.
+- Hussars, grenadiers and Napoleon. Cannon balls and grenades open walls, and the map, which is text, changes with them.
+- Any text can be the screen of the game: **Play your own text**, or **Play this page** in the Open menu. A link holds the text and opens the same battle.
+- Bread and powder, drums, and a result to post.
+
 ## 0.5.0
 
 ### Added

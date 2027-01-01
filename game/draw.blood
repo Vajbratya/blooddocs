@@ -56,8 +56,29 @@ fn soldier(u0: f32, v0: f32, m: Man) -> u8 {
         u = u / (1.0 + k * 1.4)
     }
     let swing = if m.st == WALK { m.step.sin() } else { 0.0 }
+    if m.kind == HUSSAR { return hussar(u, v, m, swing) }
+    if m.kind == EMPEROR { return emperor(u, v, m, swing) }
+    let bomber = m.kind == GRENADIER
+    if bomber {
+        // The grenade, held high before he throws it.
+        let up = if m.st == AIM { rise(m.tm, 0.0, 0.4) } else { 0.0 }
+        if m.st != SHOT {
+            let x = 0.25 - up * 0.03
+            let y = 0.56 - up * 0.46
+            if off(u, v, x + 0.01, y - 0.05, x + 0.045, y - 0.1) < 0.014 { return if (m.tm * 20.0 + m.step).sin() > 0.0 { RED } else { WHITE } }
+            if oval(u, v, x, y, 0.06, 0.055) { return if oval(u, v, x - 0.02, y - 0.018, 0.018, 0.016) { 6 } else { 15 } }
+            if up > 0.1 && off(u, v, 0.15, 0.36, x, y + 0.05) < 0.034 { return DEEP }
+        }
+        // A bearskin, and a beard.
+        if oval(u, v, 0.0, 0.1, 0.118, 0.105) {
+            if oval(u, v, 0.0, 0.13, 0.036, 0.04) { return 18 }
+            return if ((u * 90.0).sin() + (v * 70.0).cos()) > 1.2 { 11 } else { 15 }
+        }
+        if v > 0.235 && v < 0.315 && u.abs() < 0.075 - (v - 0.235) * 0.4 { return 14 }
+    }
     // The musket.
-    if m.st == WALK {
+    if bomber {
+    } else if m.st == WALK {
         if off(u, v, -0.235, 0.7, 0.2, 0.16) < 0.017 { return 15 }
     } else {
         let grow = if m.st == AIM { rise(m.tm, 0.1, 0.55) } else { 0.0 }
@@ -73,12 +94,12 @@ fn soldier(u0: f32, v0: f32, m: Man) -> u8 {
         if off(u, v, 0.03, 0.39, 0.16, 0.47) < 0.03 { return 15 }
     }
     // The hat, with its plume and plate.
-    if (u - 0.0).abs() < 0.026 && v < 0.06 { return RED }
-    if v >= 0.045 && v < 0.175 && u.abs() < 0.108 - (v - 0.045) * 0.18 {
+    if !bomber && (u - 0.0).abs() < 0.026 && v < 0.06 { return RED }
+    if !bomber && v >= 0.045 && v < 0.175 && u.abs() < 0.108 - (v - 0.045) * 0.18 {
         if oval(u, v, 0.0, 0.115, 0.034, 0.034) { return WHITE }
         return 15
     }
-    if v >= 0.16 && v < 0.19 && u.abs() < 0.105 { return 15 }
+    if !bomber && v >= 0.16 && v < 0.19 && u.abs() < 0.105 { return 15 }
     if oval(u, v, 0.0, 0.228, 0.071, 0.064) {
         if v > 0.208 && v < 0.228 && u.abs() > 0.016 && u.abs() < 0.044 { return 15 }
         if v > 0.25 && v < 0.268 && u.abs() < 0.042 { return 15 }
@@ -91,8 +112,8 @@ fn soldier(u0: f32, v0: f32, m: Man) -> u8 {
             if v < 0.3 { return 15 }
             if v < 0.52 && ((u - (v - 0.415) * 1.05).abs() < 0.026 || (u + (v - 0.415) * 1.05).abs() < 0.026) { return WHITE }
             if v > 0.51 && v < 0.54 { return WHITE }
-            if u > w - 0.036 { return DEEP }
-            return RED
+            if u > w - 0.036 { return DEEP + (if bomber { 1 } else { 0 }) }
+            return if bomber { DEEP } else { RED }
         }
         let x = u.abs() - w
         if v < 0.55 && x < 0.066 {
@@ -114,6 +135,291 @@ fn soldier(u0: f32, v0: f32, m: Man) -> u8 {
         }
     }
     0
+}
+
+/// Two legs from `top` down, in the colors of boots and cloth.
+fn legs(u: f32, v: f32, top: f32, swing: f32, cloth: u8, boot: f32) -> u8 {
+    if v < top || v >= 1.0 { return 0 }
+    for k in 0i32..2i32 {
+        let sd: f32 = if k == 0 { -1.0 } else { 1.0 }
+        let f = (v - top) / (1.0 - top)
+        let x = sd * 0.07 + sd * 0.016 * f + swing * sd * 0.09 * f
+        let up = lim(swing * sd, 0.0, 1.0) * 0.08
+        if v > 1.0 - up { continue }
+        if (u - x).abs() < 0.062 - f * 0.012 { return if v > boot - up { 15 } else if (u - x) * sd > 0.03 { cloth + 1 } else { cloth } }
+    }
+    0
+}
+
+/// A hussar: a fur cap with a red bag, a dark coat with white braid, and a sabre.
+fn hussar(u: f32, v: f32, m: Man, swing: f32) -> u8 {
+    // The sabre: on the shoulder, over the head, and down across.
+    let k = if m.st == AIM { rise(m.tm, 0.0, 0.2) } else if m.st == SHOT { 1.0 - rise(m.tm, 0.0, 0.1) * 1.9 } else { 0.25 + swing * 0.08 }
+    let b = -0.35 - k * 1.05
+    let hx: f32 = 0.2
+    let hy = 0.48 - lim(k, 0.0, 1.0) * 0.2
+    let tx = hx + (b + 0.5).cos() * 0.42
+    let ty = hy + (b + 0.1).sin() * 0.42
+    let d = off(u, v, hx, hy, tx, ty)
+    if d < 0.014 { return WHITE }
+    if d < 0.03 { return 15 }
+    if oval(u, v, hx, hy, 0.042, 0.036) { return 17 }
+    if off(u, v, 0.13, 0.36, hx - 0.01, hy + 0.01) < 0.036 { return 13 }
+    // The cap and its bag.
+    if off(u, v, 0.08, 0.07, 0.15, 0.17) < 0.03 { return RED }
+    if v > 0.03 && v < 0.19 && u.abs() < 0.1 - (v - 0.11).abs() * 0.16 { return if ((u * 110.0).sin() + (v * 80.0).cos()) > 1.1 { 9 } else { 15 } }
+    if oval(u, v, 0.0, 0.228, 0.071, 0.064) {
+        if v > 0.208 && v < 0.228 && u.abs() > 0.016 && u.abs() < 0.044 { return 15 }
+        if (v - 0.25 - u.abs() * 0.25).abs() < 0.011 && u.abs() < 0.055 { return 15 }
+        return 17
+    }
+    if v >= 0.28 && v < 0.6 {
+        let w = if v < 0.33 { 0.07 + (v - 0.28) * 1.9 } else { 0.165 - (v - 0.33) * 0.18 }
+        if u.abs() < w {
+            if v > 0.55 { return if u.abs() < 0.03 { WHITE } else { RED } }
+            if v < 0.3 { return RED }
+            if u.abs() < 0.095 && ((v - 0.3) * 24.0).fract() < 0.36 { return WHITE }
+            if u.abs() < 0.012 { return WHITE }
+            return if u > w - 0.04 { 15 } else { 13 }
+        }
+        // The other arm, and the coat over that shoulder.
+        if u < 0.0 && u > 0.0 - w - 0.075 && v < 0.52 { return if u < 0.0 - w - 0.055 { 15 } else if (v * 30.0).fract() < 0.3 { 5 } else { DEEP } }
+        return 0
+    }
+    legs(u, v, 0.6, swing, RED, 0.78)
+}
+
+/// The emperor: the hat, the gray coat, and a hand in the vest.
+fn emperor(u: f32, v: f32, m: Man, swing: f32) -> u8 {
+    if m.st == SHOT && m.tm < 0.14 {
+        let r = ((u - 0.23) * (u - 0.23) + (v - 0.4) * (v - 0.4)).sqrt()
+        let b = ((v - 0.4).atan2(u - 0.23) * 3.5 + m.x * 9.0).sin().abs()
+        let z = b * b * b
+        if r < 0.06 + 0.16 * z { return WHITE }
+        if r < 0.1 + 0.21 * z { return 18 }
+    }
+    // The pistol hand.
+    if m.st != WALK {
+        if oval(u, v, 0.23, 0.4, 0.038, 0.034) { return if m.st == AIM && m.tm > 0.2 { WHITE } else { 15 } }
+        if off(u, v, 0.16, 0.4, 0.225, 0.4) < 0.032 { return 6 }
+    }
+    // The hat, worn sideways.
+    if u.abs() < 0.27 && v > 0.02 + u * u * 1.9 && v < 0.178 - u * u * 0.25 {
+        if oval(u, v, 0.09, 0.105, 0.032, 0.03) { return if oval(u, v, 0.09, 0.105, 0.013, 0.012) { WHITE } else { RED } }
+        return 15
+    }
+    if oval(u, v, 0.0, 0.228, 0.08, 0.072) {
+        if v > 0.208 && v < 0.226 && u.abs() > 0.016 && u.abs() < 0.046 { return 15 }
+        if off(u, v, -0.03, 0.172, 0.03, 0.19) < 0.01 { return 15 }
+        if v > 0.258 && v < 0.27 && u.abs() < 0.03 { return DEEP }
+        return 17
+    }
+    if v >= 0.285 && v < 0.74 {
+        let w = if v < 0.34 { 0.09 + (v - 0.285) * 2.0 } else { 0.2 + (v - 0.34) * 0.05 }
+        if u.abs() < w {
+            let open = 0.06 + lim(v - 0.34, 0.0, 1.0) * 0.12
+            if u.abs() < open && v < 0.62 {
+                if oval(u, v, 0.02, 0.46, 0.036, 0.026) { return 17 }
+                if off(u, v, -0.1, 0.33, 0.09, 0.58) < 0.022 { return RED }
+                return if (v * 16.0).fract() < 0.16 && u.abs() < 0.014 { 8 } else { WHITE }
+            }
+            if u.abs() < open + 0.014 { return 11 }
+            return if u > w - 0.045 { 9 } else { 6 }
+        }
+        if u.abs() < w + 0.055 && v < 0.56 && v > 0.33 { return if u.abs() > w + 0.04 { 11 } else { 7 } }
+        return 0
+    }
+    legs(u, v, 0.7, swing * 0.7, 2, 0.78)
+}
+
+/// What the player holds, `x` from the middle and `y` from the top, in heights of the screen.
+fn hold(arm: u8, x: f32, y: f32, kick: f32, bob: f32) -> u8 {
+    if arm == MUSKET { musket(x, y, kick, bob) } else if arm == BLUNDERBUSS { blunderbuss(x, y, kick, bob) } else if arm == CANNON { cannon(x, y, kick, bob) } else if arm == SABRE { sabre(x, y, kick, bob) } else if arm == PEN { pen(x, y, kick, bob) } else { pistol(x, y, kick, bob) }
+}
+
+/// Fire out of a muzzle.
+fn flash(fx: f32, fy: f32, turn: f32, size: f32) -> u8 {
+    let r = (fx * fx + fy * fy).sqrt() / size
+    if r > 0.3 { return 0 }
+    let q = (fy.atan2(fx) * 4.5 + turn).sin().abs()
+    let s = q * q * q
+    if r < 0.05 + 0.15 * s { WHITE } else if r < 0.085 + 0.21 * s { RED } else { 0 }
+}
+
+/// A round of metal or wood, lit from the left: `q` from -1 to 1 across it.
+fn round(q: f32, dark: u8) -> u8 {
+    if q < -0.8 || q > 0.84 { 15 } else if q < -0.45 { dark - 2 } else if q < -0.1 { dark - 5 } else if q < 0.3 { dark } else { dark + 2 }
+}
+
+/// A hand with its cuff, where the arm comes in from below.
+fn hand(x: f32, y: f32, hx: f32, hy: f32) -> u8 {
+    for n in 0i32..3i32 {
+        let t = n.to_f32()
+        let d = off(x, y, hx - 0.06 + t * 0.004, hy + t * 0.05, hx + 0.08, hy - 0.015 + t * 0.055)
+        if d < 0.021 { return 17 }
+        if d < 0.028 { return 15 }
+    }
+    let c = hx + 0.1 + (y - hy) * 0.5
+    if y > hy - 0.05 {
+        if x > hx + 0.06 && x < c + 0.02 { return WHITE }
+        if x >= c + 0.02 && x < c + 0.2 && y > hy - 0.01 + (x - c) * 0.24 { return if (x - c - 0.06).abs() < 0.008 { DEEP + 1 } else { RED } }
+    }
+    0
+}
+
+fn musket(x0: f32, y0: f32, kick: f32, bob: f32) -> u8 {
+    let k = kick * kick
+    let x = x0 - 0.05 - bob.sin() * 0.014 - k * 0.02
+    let y = y0 - (bob * 2.0).cos().abs() * 0.014 - k * 0.085 - 0.03
+    if kick > 0.72 {
+        let f = flash(x - 0.05, y - 0.5, bob * 7.0, 1.25)
+        if f != 0 { return f }
+    }
+    // The bayonet, then the barrel over its stock.
+    let d = off(x, y, 0.028, 0.43, 0.066, 0.56)
+    if y < 0.57 && d < 0.008 { return WHITE }
+    if y < 0.57 && d < 0.016 { return 15 }
+    let f = rise(y, 0.52, 1.0)
+    let mid = 0.062 + f * 0.17
+    let w = 0.02 + f * 0.036
+    if y > 0.52 && y < 1.1 && (x - mid).abs() < w {
+        if (y - 0.6).abs() < 0.008 || (y - 0.72).abs() < 0.009 { return 15 }
+        return round((x - mid) / w, 11)
+    }
+    if y > 0.58 && x > mid && x < mid + w * 2.3 { return if x > mid + w * 2.3 - 0.012 { 15 } else if ((y * 30.0 + x * 9.0).sin()) > 0.75 { DEEP + 1 } else { DEEP } }
+    if off(x, y, 0.3, 0.86, 0.33, 0.79) < 0.017 { return 15 }
+    if y > 0.83 { return hand(x, y, mid + 0.08, 0.9) }
+    0
+}
+
+fn blunderbuss(x0: f32, y0: f32, kick: f32, bob: f32) -> u8 {
+    let k = kick * kick
+    let x = x0 - 0.08 - bob.sin() * 0.014 - k * 0.05
+    let y = y0 - (bob * 2.0).cos().abs() * 0.014 - k * 0.12 - 0.05
+    if kick > 0.66 {
+        let f = flash(x - 0.1, y - 0.54, bob * 7.0, 1.9)
+        if f != 0 { return f }
+    }
+    // A mouth like a trumpet.
+    if oval(x, y, 0.105, 0.6, 0.062, 0.046) { return 15 }
+    if oval(x, y, 0.105, 0.6, 0.092, 0.07) { return 5 }
+    if oval(x, y, 0.105, 0.6, 0.1, 0.078) { return 15 }
+    let f = rise(y, 0.6, 1.0)
+    let mid = 0.105 + f * 0.13
+    let w = 0.045 + (1.0 - rise(y, 0.6, 0.72)) * 0.045 + f * 0.05
+    if y > 0.6 && y < 0.9 && (x - mid).abs() < w {
+        if (y - 0.75).abs() < 0.009 || (y - 0.84).abs() < 0.009 { return 15 }
+        return round((x - mid) / w, 9)
+    }
+    if off(x, y, 0.29, 0.83, 0.32, 0.755) < 0.019 { return 15 }
+    if y > 0.84 { return hand(x, y, mid + 0.06, 0.915) }
+    0
+}
+
+fn cannon(x0: f32, y0: f32, kick: f32, bob: f32) -> u8 {
+    let k = kick * kick
+    let x = x0 - 0.1 - bob.sin() * 0.01 - k * 0.03
+    let y = y0 - (bob * 2.0).cos().abs() * 0.01 - k * 0.16 - 0.02
+    if kick > 0.6 {
+        let f = flash(x - 0.1, y - 0.5, bob * 7.0, 2.2)
+        if f != 0 { return f }
+    }
+    if oval(x, y, 0.1, 0.6, 0.06, 0.046) { return 15 }
+    if oval(x, y, 0.1, 0.6, 0.115, 0.088) { return if oval(x, y, 0.1, 0.6, 0.1, 0.076) { 8 } else { 15 } }
+    let f = rise(y, 0.6, 1.0)
+    let mid = 0.1 + f * 0.14
+    let w = 0.088 + f * 0.11
+    let ring = (y - 0.66).abs() < 0.016 || (y - 0.82).abs() < 0.019 || (y - 0.95).abs() < 0.02
+    if y > 0.6 && (x - mid).abs() < (if ring { w + 0.014 } else { w }) {
+        // The fuse.
+        if oval(x, y, mid, 0.895, 0.016, 0.014) { return if kick > 0.05 { RED } else { 15 } }
+        return if ring { round((x - mid) / (w + 0.014), 7) } else { round((x - mid) / w, 12) }
+    }
+    0
+}
+
+fn sabre(x0: f32, y0: f32, kick: f32, bob: f32) -> u8 {
+    // The blade goes from the right shoulder across to the left.
+    let k = if kick > 0.0 { 1.0 - kick } else { 0.0 }
+    let sweep = if kick > 0.0 { rise(k, 0.0, 0.45) * (1.0 - rise(k, 0.6, 1.0)) } else { 0.0 }
+    let hx = 0.36 - sweep * 0.42 + bob.sin() * 0.014
+    let hy = 0.9 - sweep * 0.14 + (bob * 2.0).cos().abs() * 0.014
+    let b = -2.0 - sweep * 0.95
+    let x = x0 - hx
+    let y = y0 - hy
+    let along = x * b.cos() + y * b.sin()
+    let side = y * b.cos() - x * b.sin() - along * along * 0.24
+    if along > 0.04 && along < 0.62 {
+        let w = 0.021 * (1.0 - rise(along, 0.42, 0.62))
+        if side.abs() < w { return if side > 0.0 { 5 } else { WHITE } }
+        if side.abs() < w + 0.009 { return 15 }
+    }
+    // The guard, then the hand.
+    if (along - 0.03).abs() < 0.016 && side.abs() < 0.075 { return if (along - 0.03).abs() < 0.008 { 6 } else { 15 } }
+    if oval(x, y, 0.01, 0.03, 0.052, 0.05) { return 17 }
+    if oval(x, y, 0.01, 0.03, 0.062, 0.06) { return 15 }
+    let d = off(x, y, 0.03, 0.08, 0.2, 0.4)
+    if d < 0.07 { return if y < 0.12 { WHITE } else if d > 0.055 { DEEP + 1 } else { RED } }
+    0
+}
+
+/// Mightier than all of them.
+fn pen(x0: f32, y0: f32, kick: f32, bob: f32) -> u8 {
+    let k = if kick > 0.0 { 1.0 - kick } else { 1.0 }
+    // A line of ink over everything in front.
+    if kick > 0.0 {
+        let head = -0.95 + rise(k, 0.0, 0.3) * 1.9
+        let wave = 0.47 + (x0 * 5.0 + bob).sin() * 0.045 + (x0 * 17.0).sin() * 0.012
+        let thick = (0.05 + 0.03 * (x0 * 8.0 + 1.0).sin()) * (1.0 - rise(k, 0.45, 1.0))
+        if x0 < head && (y0 - wave).abs() < thick { return 15 }
+        let cell = i(x0 * 11.0)
+        let r = bit(cell, 7).to_f32()
+        if x0 < head && r > 6.0 {
+            let cy = wave + (r - 11.0) * 0.022 + k * 0.1
+            if oval(x0, y0, (cell.to_f32() + 0.5) / 11.0, cy, 0.016 * (1.0 - k) + 0.006, 0.022 * (1.0 - k) + 0.006) { return 15 }
+        }
+    }
+    let sweep = if kick > 0.0 { rise(k, 0.0, 0.3) * (1.0 - rise(k, 0.5, 1.0)) } else { 0.0 }
+    let nx = 0.1 - (if kick > 0.0 { (1.0 - rise(k, 0.5, 1.0)) * 0.5 } else { 0.0 }) + sweep * 0.9 + bob.sin() * 0.014
+    let ny = 0.62 + (bob * 2.0).cos().abs() * 0.014
+    let b: f32 = 0.72
+    let x = x0 - nx
+    let y = y0 - ny
+    let along = x * b.cos() + y * b.sin()
+    let side = y * b.cos() - x * b.sin()
+    // The nib, the shaft, and a feather that leans away.
+    if along > 0.0 && along < 0.09 && side.abs() < along * 0.2 { return if along < 0.045 { RED } else { 15 } }
+    if along >= 0.09 && along < 0.62 {
+        let w = 0.012 + 0.085 * rise(along, 0.2, 0.34) * (1.0 - rise(along, 0.5, 0.64))
+        let lean = side + along * along * 0.12
+        if lean.abs() < 0.007 { return 9 }
+        if lean.abs() < w {
+            if along > 0.2 && ((along * 46.0 - lean.abs() * 60.0).sin() > 0.86) { return 4 }
+            return WHITE
+        }
+        if lean.abs() < w + 0.01 { return 15 }
+    }
+    hand(x, y, 0.19, 0.16)
+}
+
+/// Bread and powder, `u` from the middle and `v` from the top, one unit wide.
+fn ware(u: f32, v: f32, kind: u8) -> u8 {
+    if kind == BREAD {
+        if !oval(u, v, 0.0, 0.62, 0.44, 0.28) { return 0 }
+        if !oval(u, v, 0.0, 0.62, 0.395, 0.235) { return 15 }
+        for k in 0i32..3i32 {
+            let x = (k.to_f32() - 1.0) * 0.2
+            if off(u, v, x - 0.05, 0.56, x + 0.05, 0.44) < 0.022 { return WHITE }
+        }
+        return if v > 0.72 { 18 } else { 17 }
+    }
+    // A keg.
+    let w = 0.26 + 0.07 * (1.0 - (v - 0.55) * (v - 0.55) * 7.0)
+    if v < 0.18 || v > 0.92 || u.abs() > w { return 0 }
+    if u.abs() > w - 0.045 || v < 0.22 || v > 0.88 { return 15 }
+    if (v - 0.33).abs() < 0.035 || (v - 0.77).abs() < 0.035 { return 4 }
+    if oval(u, v, 0.0, 0.55, 0.1, 0.1) { return WHITE }
+    if (u * 9.0).fract().abs() < 0.14 { DEEP + 1 } else { DEEP }
 }
 
 /// The player's pistol, `x` from the middle and `y` from the top, in heights of the screen.
@@ -171,8 +477,11 @@ fn War.frame(mut g: War) {
     let pl: f32 = if g.aspect > 1.5 { 0.74 } else { lim(0.74 * g.aspect / 1.5, 0.46, 0.74) }
     let hi = r.to_f32()
     let kk = hi * g.aspect / (2.0 * pl)
-    let mid = hi * 0.5 + (g.bob * 2.0).sin() * hi * 0.006 + g.kick * hi * 0.012
+    let quake = g.shake * g.shake
+    let mid = hi * 0.5 + (g.bob * 2.0).sin() * hi * 0.006 + g.kick * hi * 0.012 + (g.t * 71.0).sin() * quake * hi * 0.045
     let clear = 1.0 - rise(g.calm, 0.5, 2.6)
+    // A shot lights the street.
+    let light = (if g.arm < SABRE { rise(g.kick, 0.6, 1.0) * (if g.arm == CANNON { 4.0 } else { 2.2 }) } else { 0.0 }) + quake * 1.5
     let w1 = COLS.to_f32()
     for x in 0..COLS {
         let cam = 2.0 * (x.to_f32() + 0.5) / w1 - 1.0
@@ -208,7 +517,7 @@ fn War.frame(mut g: War) {
         let tall = kk / d
         let top = mid - tall * 0.5
         let bot = mid + tall * 0.5
-        let base = (1.2 + 9.5 * (d * -0.2).exp()) * (if across { 1.0 } else { 0.66 })
+        let base = lim((1.2 + 9.5 * (d * -0.2).exp()) * (if across { 1.0 } else { 0.66 }) - light / (1.0 + d * 0.2), 0.4, 15.0)
         let y0 = i(lim(top + 0.5, 0.0, hi))
         let y1 = i(lim(bot + 0.5, 0.0, hi))
         // The sun stands low in the east, and everything in the sky but it is paper.
@@ -279,6 +588,21 @@ fn War.frame(mut g: War) {
         let f = (b.x - g.px) * c + (b.y - g.py) * s
         if b.life > 0.0 && f > 0.2 { order.push((f, 2000 + k.to_u32())) }
     }
+    for k in 0..g.items.len() {
+        let b = g.items[k]
+        let f = (b.x.to_f32() + 0.5 - g.px) * c + (b.y.to_f32() + 0.5 - g.py) * s
+        if f > 0.25 && f < 16.0 { order.push((f, 3000 + k.to_u32())) }
+    }
+    for k in 0..g.bombs.len() {
+        let b = g.bombs[k]
+        let f = (b.x - g.px) * c + (b.y - g.py) * s
+        if b.tm >= 0.0 && f > (if b.mine { 0.9 } else { 0.3 }) { order.push((f, 4000 + k.to_u32())) }
+    }
+    for k in 0..g.booms.len() {
+        let b = g.booms[k]
+        let f = (b.x - g.px) * c + (b.y - g.py) * s
+        if f > 0.2 { order.push((f - 0.3, 5000 + k.to_u32())) }
+    }
     for p in 1..order.len() {
         let e = order[p]
         let q = p
@@ -295,11 +619,12 @@ fn War.frame(mut g: War) {
             let m = g.men[id]
             let l = (m.y - g.py) * c - (m.x - g.px) * s
             let sx = (l / (f * pl) + 1.0) * 0.5 * w1
-            let size: f32 = 0.86
+            let size: f32 = if m.kind == EMPEROR { 0.7 } else if m.kind == GRENADIER { 0.94 } else { 0.86 }
             let bot = mid + kk * 0.5 / f
             let tall = kk * size / f
+            let wide: f32 = if m.kind == HUSSAR { 0.66 } else { 0.44 }
             let x0 = i(lim(sx - un * 0.44 * size, 0.0, w1))
-            let x1 = i(lim(sx + un * 0.44 * size + 1.0, 0.0, w1))
+            let x1 = i(lim(sx + un * wide * size + 1.0, 0.0, w1))
             let y0 = i(lim(bot - tall, 0.0, hi))
             let y1 = i(lim(bot + 0.5, 0.0, hi))
             for x in x0..x1 {
@@ -312,12 +637,58 @@ fn War.frame(mut g: War) {
             }
             continue
         }
-        let ball = id < 2000
+        if id >= 3000 && id < 4000 {
+            let b = g.items[id - 3000]
+            let l = (b.y.to_f32() + 0.5 - g.py) * c - (b.x.to_f32() + 0.5 - g.px) * s
+            let sx = (l / (f * pl) + 1.0) * 0.5 * w1
+            let size: f32 = 0.34
+            let bot = mid + kk * (0.47 - (g.t * 3.0 + f).sin() * 0.025) / f
+            let tall = kk * size / f
+            for x in i(lim(sx - un * 0.5 * size, 0.0, w1))..i(lim(sx + un * 0.5 * size + 1.0, 0.0, w1)) {
+                if f > g.deep[x.to_u64()] { continue }
+                for y in i(lim(bot - tall, 0.0, hi))..i(lim(bot + 0.5, 0.0, hi)) {
+                    let ink = ware((x.to_f32() + 0.5 - sx) / (un * size), (y.to_f32() + 0.5 - bot + tall) / tall, b.kind)
+                    if ink != 0 { g.px8[(y * COLS + x).to_u64()] = ink }
+                }
+            }
+            continue
+        }
+        if id >= 5000 {
+            // White, then red, then smoke.
+            let b = g.booms[id - 5000]
+            let l = (b.y - g.py) * c - (b.x - g.px) * s
+            let sx = (l / (f * pl) + 1.0) * 0.5 * w1
+            let sy = mid + 0.08 * kk / f
+            let k = b.tm / 0.6
+            let size = 0.5 + 1.1 * k.sqrt()
+            for x in i(lim(sx - un * size, 0.0, w1))..i(lim(sx + un * size + 1.0, 0.0, w1)) {
+                if f > g.deep[x.to_u64()] + 1.2 { continue }
+                let u = (x.to_f32() + 0.5 - sx) / (un * size)
+                for y in i(lim(sy - kk * size * 0.8 / f, 0.0, hi))..i(lim(sy + kk * size * 0.62 / f, 0.0, hi)) {
+                    let v = (y.to_f32() + 0.5 - sy) / (kk * size * 0.8 / f)
+                    let r = (u * u + v * v).sqrt()
+                    let q = v.atan2(u)
+                    let rim = 0.72 + 0.16 * (q * 5.0 + b.x * 7.0).sin() + 0.1 * (q * 11.0 + b.y * 5.0).sin()
+                    if r > rim { continue }
+                    let heat = r / rim + k * 1.25
+                    let ink: u8 = if heat < 0.62 { WHITE } else if heat < 0.95 { 18 } else if heat < 1.25 { RED } else if heat < 1.5 { DEEP } else if heat < 1.9 && (i(u * 9.0 + 90.0) + i(v * 9.0 + 90.0)) & 1 == 0 { 7 } else { 0 }
+                    if ink != 0 { g.px8[(y * COLS + x).to_u64()] = ink }
+                }
+            }
+            continue
+        }
+        let ball = id < 2000 || id >= 4000
         let bx: f32 = 0.0
         let by: f32 = 0.0
         let bz: f32 = 0.52
         let rad: f32 = 0.055
-        if ball {
+        if id >= 4000 {
+            let b = g.bombs[id - 4000]
+            bx = b.x
+            by = b.y
+            bz = b.z
+            rad = if b.mine { 0.13 } else { 0.1 }
+        } else if ball {
             let b = g.balls[id - 1000]
             bx = b.x
             by = b.y
@@ -339,7 +710,7 @@ fn War.frame(mut g: War) {
                 let p = (x.to_f32() + 0.5 - sx) / rx
                 let q = (y.to_f32() + 0.5 - sy) / ry
                 let z = p * p + q * q
-                if z < 1.0 { g.px8[(y * COLS + x).to_u64()] = if !ball { RED } else if z < 0.45 { 15 } else { 18 } }
+                if z < 1.0 { g.px8[(y * COLS + x).to_u64()] = if !ball { RED } else if id >= 4000 { if (p + 0.35) * (p + 0.35) + (q + 0.35) * (q + 0.35) < 0.07 { 5 } else { 15 } } else if z < 0.45 { 15 } else { 18 } }
             }
         }
     }
@@ -350,15 +721,28 @@ fn War.frame(mut g: War) {
 fn War.over(mut g: War, hi: f32, clear: f32) {
     let w1 = COLS.to_f32()
     let sink = rise(g.calm, 0.3, 1.2) * 0.5 + rise(g.dead, 0.0, 0.8) * 0.5
-    for y in i(hi * 0.3)..g.rows {
-        for x in COLS * 42 / 100..COLS {
-            let ink = pistol(((x.to_f32() + 0.5) / w1 - 0.5) * lim(g.aspect, 1.0, 3.0), (y.to_f32() + 0.5) / hi - sink, g.kick, g.bob)
+    for y in i(hi * 0.2)..g.rows {
+        for x in (if g.arm >= SABRE { 0 } else { COLS * 30 / 100 })..COLS {
+            let ink = hold(g.arm, ((x.to_f32() + 0.5) / w1 - 0.5) * lim(g.aspect, 1.0, 3.0), (y.to_f32() + 0.5) / hi - sink, g.kick, g.bob)
             if ink != 0 { g.px8[(y * COLS + x).to_u64()] = ink }
         }
     }
     if g.dead == 0.0 && g.calm == 0.0 {
         let y = i(hi * 0.5)
         for x in COLS / 2 - 1..COLS / 2 + 2 { g.px8[(y * COLS + x).to_u64()] = RED }
+        // A cross over what was hit.
+        if g.mark > 0.0 {
+            let wide = w1 / hi / lim(g.aspect, 0.3, 4.0)
+            for k in 2i32..6i32 {
+                for q in 0i32..4i32 {
+                    let x = COLS / 2 + i(k.to_f32() * wide + 0.5) * (if q & 1 == 0 { 1 } else { -1 })
+                    let v = y + k * (if q < 2 { 1 } else { -1 })
+                    if v < 0 || v >= g.rows || x < 1 || x >= COLS { continue }
+                    g.px8[(v * COLS + x).to_u64()] = RED
+                    g.px8[(v * COLS + x - 1).to_u64()] = RED
+                }
+            }
+        }
     }
     // Hurt runs down from the top of the page. Falling fills it.
     let fill = if g.dead > 0.0 { g.dead * 0.95 } else { g.hurt * 0.2 }
@@ -366,7 +750,9 @@ fn War.over(mut g: War, hi: f32, clear: f32) {
     for x in 0..COLS {
         let q = x.to_f32()
         let z = (q * 0.13).sin() * 0.3 + (q * 0.057 + 2.0).sin() * 0.35 + (q * 0.41 + g.seed.to_f32() * 0.0).sin() * 0.12 + 0.5
-        let len = i(lim(fill * (0.35 + z) * hi, 0.0, hi))
+        // More of it on the side that was hit.
+        let here = if g.dead > 0.0 { 1.0 } else { lim(1.0 + g.flank * (q / w1 * 2.0 - 1.0) * 1.3, 0.1, 2.4) }
+        let len = i(lim(fill * (0.35 + z) * hi * here, 0.0, hi))
         for y in 0..len { g.px8[(y * COLS + x).to_u64()] = if y > len - 3 { RED + 1 } else { RED } }
     }
 }

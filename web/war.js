@@ -58,8 +58,27 @@ const MAPS = [
 ##########################`,
 ];
 const MEN = [9, 14, 20, 28];
+/** Of a hundred soldiers, how many are hussars and grenadiers, and whether Napoleon comes last. */
+const ARMY = [
+  [0, 0, 0],
+  [28, 0, 0],
+  [18, 24, 0],
+  [20, 24, 1],
+];
 const WALL = '■';
 const FLOOR = '□';
+const BREAD = '◆';
+const POWDER = '●';
+const SIGNS = [FLOOR, BREAD, POWDER];
+/** What you can hold. The word on the page decides: its name, what a shot costs, and other words for it. */
+const ARMS = [
+  ['Pistol', 1, /^(pis|gun|shots?$|revo)/i],
+  ['Musket', 1, /^(mus|rif|sni)/i, 'Takes three in a row.'],
+  ['Blunderbuss', 2, /^(blu|shotg)/i, 'Takes everyone who stands close.'],
+  ['Cannon', 4, /^(can|bom|roc|baz)/i, 'Opens walls. Stand back.'],
+  ['Sabre', 0, /^(sab|swo|kni|axe)/i, 'Needs no powder.'],
+  ['Pen', 1, /^(pen|qui|ink)/i, 'Mightier than the sword.'],
+];
 const touch = globalThis.matchMedia?.('(pointer: coarse)').matches;
 const KEYS = {
   KeyW: 'up',
@@ -79,6 +98,11 @@ const KEYS = {
   MetaRight: '',
   ShiftLeft: '',
   KeyR: 'back',
+  Digit1: 'arm0',
+  Digit2: 'arm1',
+  Digit3: 'arm2',
+  Digit4: 'arm3',
+  Digit5: 'arm4',
 };
 
 let wasm;
@@ -132,6 +156,23 @@ export class War {
   muster(n) {
     return this.e.w_muster(this.h, n);
   }
+  army(hussars, grenadiers, emperor) {
+    this.e.w_army(this.h, hussars, grenadiers, emperor);
+  }
+  arm(n) {
+    this.e.w_arm(this.h, n);
+  }
+  /** The health of the emperor, 0 when he is not there. */
+  get boss() {
+    return this.e.w_boss(this.h);
+  }
+  set boss(hp) {
+    this.e.w_wound(this.h, hp);
+  }
+  /** What the game changed on the map: column, row and sign, one after the other. */
+  edits() {
+    return Array.from(this.out(this.e.w_edits(this.h, this.p, 600)));
+  }
   fall(on) {
     this.e.w_fall(this.h, on ? 1 : 0);
   }
@@ -153,28 +194,73 @@ export class War {
   }
 }
 
-/** Breaks `text` into `rows` lines that fill `width`. */
+/** Breaks `text` into `rows` lines that fill `width`, from the top again when it is too short. */
 const lines = (text, rows, width, font) => {
   const g = document.createElement('canvas').getContext('2d');
   g.font = font;
   const wide = new Map();
   const w = (s) => wide.get(s) ?? (wide.set(s, g.measureText(s).width), wide.get(s));
   const space = w(' ');
+  // A word that is too long for a line, or a text without spaces, breaks anywhere.
+  const words = text
+    .split(/\s+/)
+    .flatMap((s) =>
+      s.length > 28
+        ? Array.from({ length: Math.ceil(s.length / 8) }, (_, i) => [s.slice(i * 8, i * 8 + 8), i > 0])
+        : s
+          ? [[s, false]]
+          : [],
+    );
   const out = [];
-  let line = [];
+  let line = '';
   let at = 0;
-  for (const s of text.split(' ')) {
+  for (let i = 0; words.length && out.length < rows; i++) {
+    const [s, glued] = words[i % words.length];
     const n = w(s);
-    if (line.length && at + space + n > width) {
-      out.push(line.join(' '));
-      if (out.length === rows) return out;
-      line = [];
-      at = 0;
+    const gap = line && !glued ? space : 0;
+    if (line && at + gap + n > width) {
+      out.push(line);
+      line = s;
+      at = n;
+      continue;
     }
-    at += (line.length ? space : 0) + n;
-    line.push(s);
+    line += (gap ? ' ' : '') + s;
+    at += gap + n;
   }
   return out;
+};
+
+/** A text as the end of an address, and back. */
+export const pack = async (t) => {
+  const s = new Blob([t]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const b = new Uint8Array(await new Response(s).arrayBuffer());
+  return btoa(Array.from(b, (c) => String.fromCharCode(c)).join(''))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+};
+export const unpack = async (c) => {
+  const b = Uint8Array.from(atob(c.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0));
+  const r = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const d = new TextDecoder();
+  let t = '';
+  // An address can hold little and unpack to a lot.
+  while (t.length < 60000) {
+    const { done, value } = await r.read();
+    if (done) break;
+    t += d.decode(value, { stream: true });
+  }
+  r.cancel().catch(() => {});
+  return t.slice(0, 60000);
+};
+/** What to call a text: its first words. */
+export const nameOf = (t) => {
+  const s = t
+    .trim()
+    .split('\n')[0]
+    .replace(/\s+/g, ' ')
+    .replace(/^[#>*\-\s]+/, '');
+  return s.length > 34 ? s.slice(0, 32).replace(/\s+\S*$/, '') + '…' : s;
 };
 
 const say = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] });
@@ -185,9 +271,11 @@ const para = (...c) => ({
   content: c.map((x) => (typeof x === 'string' ? { type: 'text', text: x } : x)),
 });
 
-/** Turns the page of `ed` into the game. `host` holds the controls, `tell` gets a line about speed. */
-export async function play(ed, { host, tell = () => {}, left = () => {} }) {
-  const [module, text] = await load();
+/** Turns the page of `ed` into the game. `host` holds the controls, `tell` gets a line about speed.
+ *  `own` is a text to fight in instead of the novel, and `more` gives the buttons below the title. */
+export async function play(ed, { host, own = null, more = () => [], tell = () => {}, left = () => {} }) {
+  const [module, novel] = await load();
+  const text = own ? MAPS.map(() => [nameOf(own), own]) : novel;
   await document.fonts?.load('500 10px "Hanken Grotesk"').catch(() => {});
   if (ed.gone) return null;
   const war = new War(module);
@@ -213,8 +301,31 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
   let frames = 0;
   let spent = 0;
   let pace = 0;
+  let held = 0;
+  let beat = 0;
+  let slow = 0;
+  let tip = 0;
+  let sum = { time: 0, fired: 0, fell: 0, undone: 0 };
 
-  const place = (i) => text[i][0].split(',')[0];
+  const place = (i) => (own ? text[i][0] : text[i][0].split(',')[0]);
+  const KEY = 'blooddocs-war';
+  try {
+    if (!own) battle = Math.min(MAPS.length - 1, +localStorage.getItem(KEY) || 0);
+  } catch {}
+  if (own) battle = [...own].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % MAPS.length;
+  const TIPS = touch
+    ? [
+        'Tap the word Pistol and type Musket.',
+        'Hussars run at you. Keep your distance.',
+        'Grenadiers carry powder.',
+        'He comes last.',
+      ]
+    : [
+        'Keys 1 to 5 change what you hold. Typing its name does too.',
+        'Hussars run at you. Key 3 is for them.',
+        'Grenadiers throw bombs. Key 4 throws them back.',
+        'He comes last.',
+      ];
 
   // ── the page
 
@@ -231,16 +342,23 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     box.style.setProperty('--war', size + 'px');
     const font = `500 ${size}px "Hanken Grotesk", system-ui, sans-serif`;
     const page = lines(text[battle][1], rows, w - 1, font);
-    const grid = MAPS[battle].replace(/#/g, WALL).replace(/[^■\n]/g, FLOOR);
+    const sheet = [...MAPS[battle].replace(/#/g, WALL).replace(/[^■\n]/g, FLOOR)];
+    const from = MAPS[battle].search(/[><^v]/);
+    for (let i = 0, n = 5 + battle * 2; i < n;) {
+      const k = (Math.random() * sheet.length) | 0;
+      if (sheet[k] !== FLOOR || Math.abs(k - from) < 5) continue;
+      sheet[k] = i++ % 2 ? POWDER : BREAD;
+    }
+    const grid = sheet.join('');
     ed.setContent({
       type: 'doc',
       content: [
         ...page.map(say),
-        say(`Health 100   Shots ${MEN[battle] + 12}   Soldiers ${MEN[battle]}`),
+        say(`Health 100   Pistol ${MEN[battle] + 12}   Soldiers ${MEN[battle]}`),
         say(text[battle][0]),
         say(grid),
         para(
-          bold('The screen is the novel. '),
+          bold(own ? 'The screen is your text. ' : 'The screen is the novel. '),
           'The game gives every letter on this page a color, up to 60 times a second.',
         ),
         para(
@@ -248,8 +366,12 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
           'Undo takes the game back. Open Versions and press Play to watch your battle again.',
         ),
         para(
-          bold('The numbers and the map are text. '),
+          bold('Everything else is text. '),
           `Out of shots? Press Esc and type a bigger number. In the way? Click a wall on the map. Tired of war? Type 0 soldiers.`,
+        ),
+        para(
+          bold('So is what you hold. '),
+          'Type Musket, Blunderbuss, Cannon or Sabre over Pistol. There is one more, and it is the best of them. ◆ is bread, ● is powder.',
         ),
         para(
           'The editor and the game are written in ',
@@ -272,6 +394,8 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     map = doc.next(hint);
     high = page.length * size;
     seen = drawn = '';
+    sum = { time: 0, fired: 0, fell: 0, undone: 0 };
+    slow = tip = 0;
     ed.draw();
     const m = MAPS[battle].split('\n');
     readMap();
@@ -283,6 +407,9 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       { '>': 0.02, '<': Math.PI, '^': -Math.PI / 2, v: Math.PI / 2 }[m[y][x]],
       1 + ((Math.random() * 1e9) | 0),
     );
+    war.army(...ARMY[battle]);
+    held = hold();
+    war.arm(held);
     war.muster(MEN[battle]);
     phase = 'idle';
     show();
@@ -336,21 +463,66 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     const w = Math.min(40, Math.max(...rows.map((r) => r.length)));
     const cells = [];
     for (const r of rows.slice(0, 40))
-      for (let i = 0; i < w; i++) cells.push(!r[i] || r[i] === FLOOR || /[\s._]/.test(r[i]) ? (r[i] ? 0 : 1) : 1);
+      for (let i = 0; i < w; i++)
+        cells.push(
+          !r[i] ? 1 : r[i] === FLOOR || /[\s._]/.test(r[i]) ? 0 : /[◆+]/.test(r[i]) ? 2 : /[●*]/.test(r[i]) ? 3 : 1,
+        );
     if (w) war.map(w, Uint8Array.from(cells));
   };
-  const read = (name) => {
-    const m = doc.text(hud).match(new RegExp(name + '\\D*(\\d{1,4})', 'i'));
-    return m ? +m[1] : 0;
-  };
-  const put = (name, n) => {
+  /** Where a number is in the line of numbers, and what it is. What you hold is the one after health. */
+  const find = (name) => {
     const t = doc.text(hud);
-    const m = t.match(new RegExp('(' + name + '\\D*)(\\d+)', 'i'));
-    if (!m || +m[2] === n) return;
-    const a = m.index + m[1].length;
-    doc.select(hud, a, hud, a + m[2].length);
+    const m = t.match(
+      name === 'shots' ? /(health\D*\d+\s*[^\d]*?)(\d{1,4})/i : new RegExp('(' + name + '\\D*)(\\d{1,4})', 'i'),
+    );
+    return m && { at: m.index + m[1].length, n: +m[2], long: m[2].length, of: m };
+  };
+  const read = (name) => find(name)?.n ?? 0;
+  const put = (name, n) => {
+    const f = find(name);
+    if (!f || f.n === n) return;
+    doc.select(hud, f.at, hud, f.at + f.long);
     doc.insert(String(n));
   };
+  /** The word between health and the next number: where it is, and which of `ARMS` it names. */
+  const word = () => {
+    const m = doc.text(hud).match(/(health\D*\d+\s*)([^\d]*?)(?=\s*\d)/i);
+    return m && { at: m.index + m[1].length, t: m[2] };
+  };
+  /** An unknown word changes nothing. */
+  const hold = () => {
+    const t = word()?.t ?? '';
+    const i = ARMS.findIndex((a) => a[2].test(t));
+    return i < 0 ? held : i;
+  };
+  const swap = (i) => {
+    const w = word();
+    if (!w || i === held) return;
+    doc.select(hud, w.at, hud, w.at + w.t.length);
+    doc.insert(ARMS[i][0]);
+  };
+  /** Takes up what the page says you hold. */
+  const take = () => {
+    const i = hold();
+    if (i === held) return false;
+    held = i;
+    war.arm(i);
+    noise.take();
+    return true;
+  };
+  /** Writes what the game did to the map. */
+  const redraw = () => {
+    const e = war.edits();
+    for (let i = 0; i < e.length; i += 3) {
+      const rows = drawn.split('\n');
+      const at = rows.slice(0, e[i + 1]).reduce((n, r) => n + r.length + 1, 0) + e[i];
+      doc.select(map, at, map, at + 1);
+      doc.insert(SIGNS[e[i + 2]]);
+      drawn = drawn.slice(0, at) + SIGNS[e[i + 2]] + drawn.slice(at + 1);
+    }
+  };
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const NAP = 'Napoleon ';
   const note = (t) => {
     const n = doc.text(hint);
     if (n === t) return;
@@ -398,7 +570,15 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     const shots = read('shots');
     const want = read('soldiers');
     readMap();
-    if (want !== war.radar().length / 2 - 1.5) war.muster(want);
+    const there = () => (war.radar().length - 3) / 2;
+    if (want !== there()) war.muster(want);
+    // The squares after his name are his health.
+    const his = doc.text(hint);
+    if (war.boss && his.startsWith(NAP)) {
+      const n = his.split(WALL).length - 1;
+      if (n !== war.boss) war.boss = n;
+    }
+    take();
     const k = (a) => (keys.has(a) ? 1 : 0);
     const ahead = k('up') - k('down') - stick.y;
     const side = k('right') - k('left') + stick.x;
@@ -409,35 +589,71 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     }
     const spin = turn + (k('cw') - k('ccw')) * 2.4 * dt + stick.turn;
     turn = stick.turn = 0;
+    const cost = ARMS[held][1];
     let fire = false;
     if (stick.fire || keys.has('fire')) {
-      if (performance.now() - (step.last ?? 0) > 330) {
+      if (shots >= cost) fire = true;
+      else if (performance.now() - (step.last ?? 0) > 330) {
         step.last = performance.now();
-        if (shots > 0) fire = true;
-        else noise.dry();
+        noise.dry();
+        note(
+          touch
+            ? 'Out of shots. Tap the number and type a bigger one.'
+            : 'Out of shots. Press Esc and type a bigger number, or take the sabre with 5.',
+        );
       }
-      stick.fire = false;
+      // A quick press waits for the gun.
+      if (!fire || performance.now() - (stick.at ?? 0) > 400) stick.fire = false;
+    }
+    const swift = dt;
+    if (slow > 0) {
+      slow -= dt;
+      dt *= 0.28;
     }
     frame(() => {
+      if (next !== null) {
+        swap(next);
+        next = null;
+        take();
+      }
       const ev = war.step(dt, ahead, side, spin, fire);
+      redraw();
       if (phase !== 'play') return;
+      sum.time += swift;
       if (ev & 1) {
-        put('shots', shots - 1);
-        noise.shot();
-        if (shots === 1)
-          note(
-            touch
-              ? 'Out of shots. Tap the number and type a bigger one.'
-              : 'Out of shots. Press Esc and type a bigger number.',
-          );
+        stick.fire = false;
+        put('shots', shots - cost);
+        sum.fired++;
+        noise.shot(held);
       }
-      if (ev & 2) {
-        put('soldiers', war.radar().length / 2 - 1.5);
-        noise.fall();
+      const now = there();
+      if (ev & 2) noise.fall();
+      else if (ev & 32) noise.wound();
+      if (now !== read('soldiers')) {
+        sum.fell += Math.max(0, read('soldiers') - now);
+        put('soldiers', now);
       }
+      if (ev & 16) noise.boom();
       if (ev & 8) noise.far();
+      if (ev & 1024) noise.slash();
+      if (ev & 128) {
+        put('health', Math.max(read('health'), Math.min(100, read('health') + 25)));
+        noise.eat();
+      }
+      if (ev & 256) {
+        put('shots', read('shots') + 8);
+        noise.take();
+      }
+      if (ev & 512) noise.arrive();
+      const boss = war.boss;
+      if (boss) note(NAP + WALL.repeat(boss));
+      else if (!tip && sum.time > 2.5) {
+        tip = 1;
+        if (!own) note(TIPS[battle]);
+      }
+      beat = noise.march(beat, dt, now ? Math.min(1, 0.25 + near() * 0.25 + (boss ? 0.4 : 0)) : 0);
       if (ev & 4) {
-        const left = Math.max(0, read('health') - (ev >> 8));
+        const left = Math.max(0, read('health') - (ev >>> 16));
         put('health', left);
         noise.hurt();
         if (!left) {
@@ -446,11 +662,18 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
           war.fall(true);
           note(touch ? 'You fell. Hold Undo.' : 'You fell. Hold Ctrl Z.');
         }
-      } else if (war.radar().length === 3) {
+      }
+      if (phase === 'play' && !now) {
         phase = 'peace';
+        slow = 0.55;
         step.at = performance.now();
         noise.peace();
-        note(battle + 1 < MAPS.length ? `Peace, until ${place(battle + 1)}.` : 'Peace.');
+        note(
+          `Peace after ${clock(sum.time)}. ${sum.fired} shots, ${sum.fell} soldiers${sum.undone >= 0.1 ? `, ${sum.undone.toFixed(1)} seconds taken back` : ''}.`,
+        );
+        try {
+          if (!own) localStorage.setItem(KEY, String((battle + 1) % MAPS.length));
+        } catch {}
       }
     });
     if (phase !== 'play' && performance.now() - step.at > (phase === 'fell' ? 1700 : 3200)) {
@@ -459,6 +682,14 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       show();
     }
   };
+  /** How many soldiers are close. */
+  const near = () => {
+    const [x, y, , ...men] = war.radar();
+    let n = 0;
+    for (let i = 0; i < men.length; i += 2) if (Math.hypot(men[i] - x, men[i + 1] - y) < 1500) n++;
+    return n;
+  };
+  let next = null;
   /** Takes the game back a little, by undoing. */
   const rewind = () => {
     let did = false;
@@ -466,8 +697,13 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     ed.st = null;
     ed.draw();
     ed.kept = ed.sent = ed.saved = ed.state.versions;
-    if (did) war.restore(doc.paintData(screen[0]));
+    if (did) {
+      war.restore(doc.paintData(screen[0]));
+      sum.undone += 2 / 60;
+    }
     readMap();
+    held = hold();
+    war.arm(held);
     phase = 'play';
     noise.back(did);
   };
@@ -520,39 +756,62 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
   pad.innerHTML =
     '<button type="button" class="war-back">Undo</button><button type="button" class="war-fire">Fire</button>';
   pad.hidden = !touch;
-  host.append(go, pad);
+  const panel = document.createElement('div');
+  panel.className = 'war-panel';
+  const row = document.createElement('div');
+  row.className = 'war-more';
+  panel.append(go, row);
+  host.append(panel, pad);
+  /** What to say about the battle, for a post. */
+  const result = () =>
+    own
+      ? `I shot my way through “${place(battle)}” in ${clock(sum.time)}.`
+      : `I fought ${place(battle)} inside a text editor: ${sum.fell} soldiers in ${clock(sum.time)}${sum.undone >= 0.1 ? `, ${sum.undone.toFixed(1)} seconds taken back with Ctrl Z` : ''}.`;
   const show = () => {
-    go.hidden = running || back || ed.past != null;
+    panel.hidden = running || back || ed.past != null;
     const how = touch ? 'Left thumb walks, right thumb turns.' : 'W A S D to walk, mouse to turn, click to fire.';
     const title =
       phase === 'fell'
         ? 'You fell'
         : phase === 'peace'
-          ? battle + 1 < MAPS.length
+          ? !own && battle + 1 < MAPS.length
             ? `On to ${place(battle + 1)}`
             : 'Play again'
           : frames > 1
             ? 'Resume'
-            : 'Play War and Peace';
+            : own
+              ? `Play ${place(battle)}`
+              : battle
+                ? `On to ${place(battle)}`
+                : 'Play War and Peace';
     const small =
       phase === 'fell'
         ? touch
           ? 'Hold Undo to take it back.'
           : 'Hold Ctrl Z to take it back.'
         : phase === 'peace'
-          ? 'Peace.'
+          ? `Peace after ${clock(sum.time)}.`
           : `${how} ${touch ? 'Hold Undo' : 'Hold Ctrl Z'} to go back in time.`;
     go.replaceChildren(
       Object.assign(document.createElement('b'), { textContent: title }),
       Object.assign(document.createElement('span'), { textContent: small }),
     );
     go.classList.toggle('war-low', phase === 'fell');
+    row.replaceChildren(
+      ...(phase === 'fell' ? [] : more(phase === 'peace' ? result() : null)).map(([label, run]) =>
+        Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: run }),
+      ),
+    );
+  };
+  const shoot = () => {
+    stick.fire = true;
+    stick.at = performance.now();
   };
   const free = () => document.exitPointerLock?.();
   const begin = () => {
     if (ed.past != null || running) return;
     if (phase === 'peace') {
-      battle = (battle + 1) % MAPS.length;
+      if (!own) battle = (battle + 1) % MAPS.length;
       frames = 0;
       write();
       settle();
@@ -614,7 +873,8 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       if (k === 'back') ((back = true), (running = false), show());
       else if (k) keys.add(k);
       // A quick press can be over before the next frame.
-      if (k === 'fire' && !e.repeat) stick.fire = true;
+      if (k === 'fire' && !e.repeat) shoot();
+      if (k.startsWith('arm')) next = +k[3];
     },
     { capture: true },
   );
@@ -646,7 +906,7 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       if (running && e.pointerType === 'mouse') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (document.pointerLockElement || inside(e)) stick.fire = true;
+        if (document.pointerLockElement || inside(e)) shoot();
         else pause();
         return;
       }
@@ -694,7 +954,7 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       if (!f) return;
       fingers.delete(e.pointerId);
       if (f.walk) stick.x = stick.y = 0;
-      if (f.far < 10 && performance.now() - f.at < 260) stick.fire = true;
+      if (f.far < 10 && performance.now() - f.at < 260) shoot();
     });
   const [undoB, fireB] = pad.children;
   on(fireB, 'pointerdown', (e) => {
@@ -761,10 +1021,17 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     free();
     noise.stop();
     for (const f of off) f();
-    go.remove();
+    panel.remove();
     pad.remove();
     box.style.removeProperty('--war');
   }
+  // The gun in the picture changes with the last letter of its name.
+  off.push(
+    ed.on('change', () => {
+      if (running || back || ed.past != null || phase !== 'play' || ed.gone) return;
+      if (take()) queueMicrotask(look);
+    }),
+  );
   ed.on('destroy', end);
   ed.on('past', () => {
     if (ed.past != null) pause();
@@ -792,6 +1059,12 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     read,
     get phase() {
       return phase;
+    },
+    get held() {
+      return ARMS[held][0];
+    },
+    get result() {
+      return result();
     },
     get frames() {
       return frames;
@@ -873,10 +1146,51 @@ function sounds() {
         c.resume().catch(() => {});
       } catch {}
     },
-    shot() {
-      puff('lowpass', 5200, 180, 0.42, 1);
+    shot(arm = 0) {
+      if (arm === 4) return puff('bandpass', 900, 3400, 0.16, 0.8, 1.4);
+      if (arm === 5) {
+        puff('bandpass', 5200, 2400, 0.3, 0.7, 3);
+        return tone('sawtooth', 620, 90, 0.26, 0.16);
+      }
+      const big = [1, 1.25, 1.5, 2.1][arm];
+      puff('lowpass', 5200 / big, 180 / big, 0.42 * big, 1);
       puff('highpass', 2500, 5000, 0.05, 0.6);
-      tone('sine', 150, 38, 0.28, 0.9);
+      tone('sine', 150 / big, 38 / big ** 0.5, 0.28 * big, 0.9);
+    },
+    boom() {
+      puff('lowpass', 2600, 60, 1.1, 1.3);
+      tone('sine', 95, 24, 0.9, 1);
+      puff('highpass', 1800, 700, 0.3, 0.25);
+    },
+    slash() {
+      puff('bandpass', 1400, 4200, 0.13, 0.5, 2);
+    },
+    wound() {
+      puff('bandpass', 1500, 500, 0.1, 0.7, 2);
+    },
+    take() {
+      puff('highpass', 3200, 5200, 0.05, 0.4);
+      puff('bandpass', 1900, 1500, 0.06, 0.5, 4);
+    },
+    eat() {
+      tone('triangle', 392, 392, 0.14, 0.3);
+      tone('triangle', 523, 523, 0.24, 0.3, 0.09);
+    },
+    arrive() {
+      for (const [i, f] of [392, 392, 392, 523.3, 392, 523.3, 659.3].entries())
+        tone('sawtooth', f, f, i > 5 ? 0.9 : 0.17, 0.11, i * 0.13);
+    },
+    /** A drum that plays on with the war, louder when it is close. */
+    march(at, dt, loud) {
+      const was = Math.floor(at);
+      at += dt * 7.6;
+      const n = Math.floor(at);
+      if (n === was || !loud || !c) return at;
+      const k = n % 32;
+      if (k % 8 === 0) tone('sine', 82, 40, 0.24, 0.5 * loud);
+      const s = 'x...x.x.x.xxx.x.x...x.x.xxxxxxx.'[k];
+      if (s === 'x') puff('highpass', 1500, 2600, 0.07, (k % 4 ? 0.1 : 0.2) * loud, 0.6);
+      return at;
     },
     far() {
       puff('lowpass', 1500, 140, 0.5, 0.34);

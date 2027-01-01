@@ -16,7 +16,12 @@ const WHITE: u8 = 25
 const SUN: u8 = 26
 
 @derive(Copy, Default)
-struct Man { x: f32, y: f32, st: u8, tm: f32, step: f32, wait: f32 }
+struct Man { x: f32, y: f32, st: u8, tm: f32, step: f32, wait: f32, kind: u8, hp: u8 }
+// Who a soldier is.
+const LINE: u8 = 0
+const HUSSAR: u8 = 1
+const GRENADIER: u8 = 2
+const EMPEROR: u8 = 3
 // What a soldier is doing.
 const WALK: u8 = 0
 const AIM: u8 = 1
@@ -26,6 +31,28 @@ const GONE: u8 = 4
 
 @derive(Copy, Default)
 struct Ball { x: f32, y: f32, vx: f32, vy: f32, on: bool }
+/// Something that explodes: a grenade, or the ball of the player's cannon.
+@derive(Copy, Default)
+struct Bomb { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, mine: bool, tm: f32 }
+@derive(Copy, Default)
+struct Boom { x: f32, y: f32, tm: f32 }
+/// Bread or powder on the floor.
+@derive(Copy, Default)
+struct Item { x: i32, y: i32, kind: u8 }
+const BREAD: u8 = 1
+const POWDER: u8 = 2
+/// A change that the game makes to the map, which is text.
+@derive(Copy, Default)
+struct Edit { x: i32, y: i32, to: u8 }
+
+// What the player holds.
+const PISTOL: u8 = 0
+const MUSKET: u8 = 1
+const BLUNDERBUSS: u8 = 2
+const CANNON: u8 = 3
+const SABRE: u8 = 4
+const PEN: u8 = 5
+
 @derive(Copy, Default)
 struct Drop { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, life: f32 }
 
@@ -43,6 +70,23 @@ pub struct War {
     men: Vec<Man>
     balls: Vec<Ball>
     drops: Vec<Drop>
+    bombs: Vec<Bomb>
+    booms: Vec<Boom>
+    items: Vec<Item>
+    edits: Vec<Edit>
+    arm: u8 = 0
+    /// Seconds until the next shot.
+    cool: f32 = 0.0
+    shake: f32 = 0.0
+    /// What the last shot hit: fades from 1.
+    mark: f32 = 0.0
+    /// Where it hurts, from -1, left, to 1, right.
+    flank: f32 = 0.0
+    // Of a hundred new soldiers, how many are hussars and grenadiers.
+    horse: f32 = 0.0
+    bombers: f32 = 0.0
+    /// 0 without an emperor, 1 while he waits for the end of his army, 2 once he came.
+    boss: u8 = 0
     kick: f32 = 0.0
     hurt: f32 = 0.0
     bob: f32 = 0.0
@@ -165,11 +209,118 @@ pub fn War.muster(mut g: War, want: u32) {
             let l = (ey * g.a.cos() - ex * g.a.sin()).abs()
             if f < 3.6 || l > f * 0.42 || !g.sees(g.px, g.py, g.px + ex, g.py + ey) { continue }
         } else if d < 7 && tries < 3000 { continue }
-        let wait = 0.6 + g.rnd() * 1.6
-        g.men.push(Man { x: x.to_f32() + 0.3 + g.rnd() * 0.4, y: y.to_f32() + 0.3 + g.rnd() * 0.4, st: WALK, tm: 0.0, step: g.rnd() * 6.0, wait })
+        let who = g.rnd() * 100.0
+        let kind = if g.men.len() < 2 { LINE } else if who < g.horse { HUSSAR } else if who < g.horse + g.bombers { GRENADIER } else { LINE }
+        g.enlist(x.to_f32() + 0.3 + g.rnd() * 0.4, y.to_f32() + 0.3 + g.rnd() * 0.4, kind)
         n += 1
     }
     if n > 0 { g.calm = 0.0 }
+}
+
+fn War.enlist(mut g: War, x: f32, y: f32, kind: u8) {
+    let hp: u8 = if kind == EMPEROR { 18 } else if kind == GRENADIER { 2 } else { 1 }
+    let wait = 0.6 + g.rnd() * 1.6
+    let step = g.rnd() * 6.0
+    g.men.push(Man { x, y, st: WALK, tm: 0.0, step, wait, kind, hp })
+}
+
+/// Brings someone in, `near` to `far` steps away.
+fn War.arrive(mut g: War, kind: u8, near: i32, far: i32) -> bool {
+    for _ in 0i32..600i32 {
+        let x = i(g.rnd() * g.w.to_f32())
+        let y = i(g.rnd() * g.h.to_f32())
+        if g.solid(x, y) { continue }
+        let d = g.far[(y * g.w + x).to_u64()]
+        if d < near || d > far { continue }
+        g.enlist(x.to_f32() + 0.5, y.to_f32() + 0.5, kind)
+        return true
+    }
+    false
+}
+
+/// The emperor's health, 0 when he is not there.
+pub fn War.emperor(g: War) -> u32 {
+    for m in g.men { if m.kind == EMPEROR && m.st < FALL { return m.hp.to_u32() } }
+    0
+}
+
+/// Hits soldier `k`. Returns what happened.
+fn War.strike(mut g: War, k: u64, harm: u8) -> u32 {
+    let m = g.men[k]
+    if m.st >= FALL { return 0 }
+    g.mark = 1.0
+    if m.hp > harm {
+        let was = m.hp
+        m.hp -= harm
+        if m.kind != EMPEROR || m.st == WALK {
+            m.st = WALK
+            m.wait = if m.wait < 0.35 { 0.35 } else { m.wait }
+        }
+        g.men[k] = m
+        g.splash(m.x, m.y, 12, 1.8)
+        // The emperor calls the guard at two thirds and at one third.
+        if m.kind == EMPEROR && (was > 12 && m.hp <= 12 || was > 6 && m.hp <= 6) {
+            let _ = g.arrive(GRENADIER, 4, 14)
+            let _ = g.arrive(HUSSAR, 4, 14)
+            let _ = g.arrive(LINE, 4, 14)
+        }
+        return WOUND
+    }
+    m.st = FALL
+    m.tm = 0.0
+    m.hp = 0
+    g.men[k] = m
+    g.splash(m.x, m.y, (if m.kind == EMPEROR { 120 } else { 46 }), 2.6)
+    // What he carried stays on the floor.
+    let what: u8 = if m.kind == GRENADIER { POWDER } else if m.kind == HUSSAR && g.rnd() < 0.5 { BREAD } else if m.kind == LINE && g.rnd() < 0.16 { POWDER } else { 0 }
+    if what != 0 { g.leave(i(m.x), i(m.y), what) }
+    KILLED
+}
+
+fn War.leave(mut g: War, x: i32, y: i32, what: u8) {
+    if g.solid(x, y) { return }
+    for q in g.items { if q.x == x && q.y == y { return } }
+    g.items.push(Item { x, y, kind: what })
+    g.edits.push(Edit { x, y, to: what })
+}
+
+/// Fire at a place: it takes who is near, and the walls that are not the edge of the map.
+fn War.burst(mut g: War, x: f32, y: f32, mine: bool) -> u32 {
+    let ev = BOOM
+    g.booms.push(Boom { x, y, tm: 0.0 })
+    let reach: f32 = if mine { 1.7 } else { 1.35 }
+    for v in i(y - 1.5)..i(y + 1.5) + 1 {
+        for u in i(x - 1.5)..i(x + 1.5) + 1 {
+            if u < 1 || v < 1 || u >= g.w - 1 || v >= g.h - 1 || !g.solid(u, v) { continue }
+            let dx = u.to_f32() + 0.5 - x
+            let dy = v.to_f32() + 0.5 - y
+            if dx * dx + dy * dy > (if mine { 1.7 } else { 0.9 }) { continue }
+            g.wall[(v * g.w + u).to_u64()] = 0
+            g.edits.push(Edit { x: u, y: v, to: 0 })
+            ev |= BROKE
+        }
+    }
+    for k in 0..g.men.len() {
+        let dx = g.men[k].x - x
+        let dy = g.men[k].y - y
+        if g.men[k].st < FALL && dx * dx + dy * dy < reach * reach { ev |= g.strike(k, (if mine { 5 } else { 1 })) }
+    }
+    let dx = g.px - x
+    let dy = g.py - y
+    let d = (dx * dx + dy * dy).sqrt()
+    g.shake = lim(g.shake + 1.3 - d * 0.14, 0.0, 1.0)
+    if d < reach + 0.15 { ev = g.wound(ev, x, y, 8.0 + 22.0 * (1.0 - d / (reach + 0.15))) }
+    g.spread()
+    ev
+}
+
+/// The player is hurt from a place.
+fn War.wound(mut g: War, ev: u32, x: f32, y: f32, harm: f32) -> u32 {
+    g.hurt = 1.0
+    let l = (y - g.py) * g.a.cos() - (x - g.px) * g.a.sin()
+    let d = ((x - g.px) * (x - g.px) + (y - g.py) * (y - g.py)).sqrt() + 0.01
+    g.flank = lim(l / d, -1.0, 1.0)
+    (ev | HIT) + (harm.to_u32() << 16)
 }
 
 fn War.splash(mut g: War, x: f32, y: f32, n: i32, up: f32) {
@@ -188,13 +339,75 @@ pub const FIRED: u32 = 1
 pub const KILLED: u32 = 2
 pub const HIT: u32 = 4
 pub const ENEMY: u32 = 8
+pub const BOOM: u32 = 16
+pub const WOUND: u32 = 32
+pub const BROKE: u32 = 64
+pub const ATE: u32 = 128
+pub const LOADED: u32 = 256
+pub const ARRIVED: u32 = 512
+pub const SLASH: u32 = 1024
 
-/// Moves everything on by `dt` seconds. Returns what happened, with the damage taken above bit 8.
+/// Two answers in one: what happened in either, and the damage of both.
+fn both(a: u32, b: u32) -> u32 { ((a | b) & 65535) + ((a >> 16) + (b >> 16) << 16) }
+
+/// Seconds between two shots.
+fn rest(arm: u8) -> f32 {
+    if arm == MUSKET { 0.8 } else if arm == BLUNDERBUSS { 0.85 } else if arm == CANNON { 1.05 } else if arm == SABRE { 0.36 } else if arm == PEN { 0.42 } else { 0.32 }
+}
+
+/// What the player holds does what it does.
+fn War.attack(mut g: War, c: f32, s: f32) -> u32 {
+    let ev = FIRED
+    g.kick = 1.0
+    g.cool = rest(g.arm)
+    if g.arm == CANNON {
+        g.bombs.push(Bomb { x: g.px + c * 0.3, y: g.py + s * 0.3, z: 0.42, vx: c * 11.0, vy: s * 11.0, vz: 0.9, mine: true, tm: 0.0 })
+        g.shake = 0.7
+        return ev
+    }
+    // How wide it takes at a distance, and how far.
+    let (wide, grow, far) = if g.arm == BLUNDERBUSS { (0.35f32, 0.3f32, 6.0f32) } else if g.arm == SABRE { (0.5f32, 0.7f32, 1.7f32) } else if g.arm == PEN { (0.4f32, 0.34f32, 20.0f32) } else { (0.3f32, 0.012f32, 30.0f32) }
+    let harm: u8 = if g.arm == MUSKET { 3 } else if g.arm == BLUNDERBUSS { 2 } else if g.arm == SABRE { 2 } else if g.arm == PEN { 4 } else { 1 }
+    let most: u32 = if g.arm == PISTOL { 1 } else if g.arm == MUSKET { 3 } else { 60 }
+    // The nearest first.
+    let done: u32 = 0
+    let from: f32 = 0.0
+    let last: u64 = 0
+    while done < most {
+        let best = far
+        let who = g.men.len()
+        for k in 0..g.men.len() {
+            let m = g.men[k]
+            if m.st >= FALL { continue }
+            let dx = m.x - g.px
+            let dy = m.y - g.py
+            let f = dx * c + dy * s
+            let off = (dy * c - dx * s).abs()
+            if f > 0.05 && (done == 0 || f > from || f == from && k > last) && off < wide + f * grow && f < best && g.sees(g.px, g.py, m.x, m.y) {
+                best = f
+                who = k
+            }
+        }
+        if who >= g.men.len() { break }
+        ev |= g.strike(who, harm)
+        from = best
+        last = who
+        done += 1
+    }
+    ev
+}
+
+/// Moves everything on by `dt` seconds. Returns what happened, with the damage taken above bit 16.
 pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: bool) -> u32 {
     let ev: u32 = 0
     g.t += dt
     g.kick = lim(g.kick - dt * 3.2, 0.0, 1.0)
     g.hurt = lim(g.hurt - dt * 0.9, 0.0, 1.0)
+    g.cool = lim(g.cool - dt, 0.0, 9.0)
+    g.shake = lim(g.shake - dt * 2.2, 0.0, 1.0)
+    g.mark = lim(g.mark - dt * 5.0, 0.0, 1.0)
+    for k in 0..g.booms.len() { g.booms[k].tm += dt }
+    while g.booms.len() > 0 && g.booms[0].tm > 0.6 { let _ = g.booms.remove(0) catch { _ => Boom.default() } }
     for k in 0..g.drops.len() {
         let d = g.drops[k]
         d.life -= dt
@@ -233,29 +446,17 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
         g.scan = 0.25
         g.spread()
     }
-    if fire {
-        ev |= FIRED
-        g.kick = 1.0
-        let best: f32 = 99.0
-        let who = g.men.len()
-        for k in 0..g.men.len() {
-            let m = g.men[k]
-            if m.st >= FALL { continue }
-            let dx = m.x - g.px
-            let dy = m.y - g.py
-            let f = dx * c + dy * s
-            let off = (dy * c - dx * s).abs()
-            if f > 0.1 && off < 0.3 + f * 0.012 && f < best && g.sees(g.px, g.py, m.x, m.y) {
-                best = f
-                who = k
-            }
-        }
-        if who < g.men.len() {
-            ev |= KILLED
-            g.men[who].st = FALL
-            g.men[who].tm = 0.0
-            let m = g.men[who]
-            g.splash(m.x, m.y, 46, 2.6)
+    if fire && g.cool <= 0.0 { ev |= g.attack(c, s) }
+    // What lies on the floor is the player's to take.
+    for k in 0..g.items.len() {
+        let q = g.items[k]
+        let dx = q.x.to_f32() + 0.5 - g.px
+        let dy = q.y.to_f32() + 0.5 - g.py
+        if dx * dx + dy * dy < 0.3 {
+            ev |= if q.kind == BREAD { ATE } else { LOADED }
+            g.edits.push(Edit { x: q.x, y: q.y, to: 0 })
+            let _ = g.items.remove(k) catch { _ => Item.default() }
+            break
         }
     }
     // The soldiers.
@@ -276,10 +477,16 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
         if m.st == WALK {
             let vx: f32 = 0.0
             let vy: f32 = 0.0
-            if see && d < 6.5 {
+            let w: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
+            if m.kind == HUSSAR && see && d < 9.0 {
+                // Comes straight at you, a little from side to side.
+                let side = (m.step * 0.5).sin() * 0.55 * w * lim(d - 1.0, 0.0, 1.0)
+                vx = dx / d - dy / d * side
+                vy = dy / d + dx / d * side
+            } else if see && d < 6.5 {
                 // In range: never stands still, circles instead.
-                let w: f32 = if k % 2 == 0 { 1.0 } else { -1.0 }
-                let near: f32 = if d < 2.6 { -0.7 } else if d > 4.0 { 0.6 } else { 0.0 }
+                let back: f32 = if m.kind == GRENADIER { 3.6 } else { 2.6 }
+                let near: f32 = if d < back { -0.7 } else if d > back + 1.4 { 0.6 } else { 0.0 }
                 vx = -dy / d * w + dx / d * near
                 vy = dx / d * w + dy / d * near
             } else {
@@ -310,21 +517,34 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
                     vy += ey / e * 0.25
                 }
             }
-            let v = 1.35 * dt
+            let v = (if m.kind == HUSSAR { 2.35 } else if m.kind == EMPEROR { 1.9 } else if m.kind == GRENADIER { 1.1 } else { 1.35 }) * dt
             let x = m.x + lim(vx, -1.2, 1.2) * v
             let y = m.y + lim(vy, -1.2, 1.2) * v
             if g.free(x, m.y, 0.18) { m.x = x }
             if g.free(m.x, y, 0.18) { m.y = y }
-            m.step += dt * 8.0
-            if see && m.wait <= 0.0 && d < 9.0 {
+            m.step += dt * (if m.kind == HUSSAR { 13.0 } else { 8.0 })
+            if see && m.wait <= 0.0 && d < (if m.kind == HUSSAR { 1.05 } else { 9.0 }) {
                 m.st = AIM
                 m.tm = 0.0
             }
         } else if m.st == AIM {
-            if m.tm > 0.55 {
+            if m.tm > (if m.kind == HUSSAR { 0.26 } else if m.kind == GRENADIER { 0.7 } else if m.kind == EMPEROR { 0.42 } else { 0.55 }) {
                 m.st = SHOT
                 m.tm = 0.0
-                if see {
+                if m.kind == HUSSAR {
+                    ev |= SLASH
+                    if d < 1.35 && see { ev = g.wound(ev, m.x, m.y, 7.0 + g.rnd() * 6.0) }
+                } else if m.kind == GRENADIER {
+                    // Lands where you were.
+                    let t = lim(d / 5.0, 0.7, 1.5)
+                    if see { g.bombs.push(Bomb { x: m.x, y: m.y, z: 0.7, vx: dx / t, vy: dy / t, vz: (2.5 * t * t - 0.7) / t, mine: false, tm: 0.0 }) }
+                } else if m.kind == EMPEROR && see {
+                    ev |= ENEMY
+                    for q in 0i32..3i32 {
+                        let b = dy.atan2(dx) + (q.to_f32() - 1.0) * 0.17
+                        g.balls.push(Ball { x: m.x + b.cos() * 0.3, y: m.y + b.sin() * 0.3, vx: b.cos() * 7.0, vy: b.sin() * 7.0, on: true })
+                    }
+                } else if see {
                     ev |= ENEMY
                     let b = dy.atan2(dx) + (g.rnd() - 0.5) * 0.16
                     g.balls.push(Ball { x: m.x + b.cos() * 0.3, y: m.y + b.sin() * 0.3, vx: b.cos() * 7.0, vy: b.sin() * 7.0, on: true })
@@ -332,12 +552,52 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
             }
         } else if m.tm > 0.3 {
             m.st = WALK
-            m.wait = 1.1 + g.rnd() * 1.7
+            m.wait = (if m.kind == HUSSAR { 0.5 } else if m.kind == EMPEROR { 0.5 } else { 1.1 }) + g.rnd() * (if m.kind == LINE { 1.7 } else { 0.9 })
         }
         g.men[k] = m
     }
+    // What explodes.
+    let n = g.bombs.len()
+    for k in 0..n {
+        let b = g.bombs[k]
+        if b.tm < 0.0 { continue }
+        b.tm += dt
+        b.vz -= 5.0 * dt
+        let x = b.x + b.vx * dt
+        let y = b.y + b.vy * dt
+        b.z += b.vz * dt
+        let hit = g.solid(i(x), i(y))
+        if b.mine && !hit {
+            for m in g.men {
+                let ex = m.x - x
+                let ey = m.y - y
+                if m.st < FALL && ex * ex + ey * ey < 0.12 { hit = true }
+            }
+        }
+        if !hit {
+            b.x = x
+            b.y = y
+        }
+        if hit || b.z < 0.06 {
+            b.tm = -1.0
+            g.bombs[k] = b
+            ev = both(ev, g.burst(b.x, b.y, b.mine))
+            continue
+        }
+        g.bombs[k] = b
+    }
+    while g.bombs.len() > 0 && g.bombs[0].tm < 0.0 { let _ = g.bombs.remove(0) catch { _ => Bomb.default() } }
+    // The emperor comes when his army is gone.
+    if g.boss == 1 && g.alive() == 0 && ev & KILLED != 0 {
+        g.boss = 2
+        g.spread()
+        if g.arrive(EMPEROR, 5, 12) || g.arrive(EMPEROR, 2, 90) { ev |= ARRIVED }
+    }
     // Peace is for everyone, and for what is still in the air.
-    if g.alive() == 0 { g.balls.clear() }
+    if g.alive() == 0 {
+        g.balls.clear()
+        g.bombs.clear()
+    }
     for k in 0..g.balls.len() {
         let b = g.balls[k]
         if !b.on { continue }
@@ -348,9 +608,7 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
         let dy = b.y - g.py
         if b.on && dx * dx + dy * dy < 0.075 {
             b.on = false
-            g.hurt = 1.0
-            ev |= HIT
-            ev += 8u32 + (g.rnd() * 9.0).to_u32() << 8
+            ev = g.wound(ev, b.x - b.vx, b.y - b.vy, 8.0 + g.rnd() * 9.0)
         }
         g.balls[k] = b
     }

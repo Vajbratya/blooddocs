@@ -79,10 +79,51 @@ const type = (word, text) =>
     },
     [word, text],
   );
-await type('Shots');
+await type('Pistol');
 await p.keyboard.type('500');
 s = await look();
 T('a number typed on the page counts', s.shots === 500 && !s.running, s);
+
+// So is the weapon: its name is what you hold.
+const name = (from, to) =>
+  p
+    .evaluate((from) => {
+      const ed = blooddocs.editor;
+      const v = ed.shown.find((v) => v.el.classList.contains('war-hud'));
+      const i = v.text.indexOf(from);
+      ed.doc.select(v.id, i, v.id, i + from.length);
+      ed.st = null;
+      ed.showCaret();
+      ed.root.focus();
+    }, from)
+    .then(() => p.keyboard.type(to));
+await name('Pistol', 'Pen');
+T('a name typed on the page is what you hold', await until(() => blooddocs.game.held === 'Pen').then(() => true));
+await name('Pen', 'Spoon');
+await p.waitForTimeout(100);
+T('a name nobody knows changes nothing', (await p.evaluate(() => blooddocs.game.held)) === 'Pen');
+await name('Spoon', 'Pistol');
+await p.evaluate(() => {
+  document.activeElement.blur();
+  blooddocs.game.begin();
+});
+await p.keyboard.press('4');
+await until(
+  () =>
+    blooddocs.game.held === 'Cannon' &&
+    /Cannon 500/.test(blooddocs.editor.shown.find((v) => v.el.classList.contains('war-hud')).text),
+);
+const walls = () => p.evaluate(() => blooddocs.game.map.split('■').length);
+const before = await walls();
+await p.evaluate(() => {
+  // Up to the nearest wall that is not the edge, and fire.
+  const g = blooddocs.game;
+  globalThis.bang = setInterval(() => ((g.stick.fire = true), g.turn(0.5)), 120);
+});
+await until((n) => blooddocs.game.map.split('■').length < n || blooddocs.game.phase !== 'play', before);
+await p.evaluate(() => clearInterval(bang));
+T('a cannon ball opens the map, which is text', (await walls()) < before, before);
+await p.evaluate(() => blooddocs.game.pause());
 
 // So is the map.
 const wall = await p.evaluate(() => {
@@ -138,6 +179,36 @@ await until(() => blooddocs.game.read('health') === 1 && blooddocs.game.phase ==
 await p.keyboard.up('z');
 await p.keyboard.up('Control');
 ok++;
+
+// Any text can be the screen, and its address holds it.
+await p.evaluate(() => blooddocs.game.pause());
+await p.evaluate(() => blooddocs.open('play'));
+await until(() => blooddocs.game?.phase === 'idle');
+await p.locator('.war-more button', { hasText: 'own text' }).click();
+await p.locator('dialog textarea').fill('Dear all,\nplease find attached the 14 action points. 終わり');
+await p.locator('dialog .main').click();
+await until(() => document.querySelector('.war-go b')?.textContent === 'Play Dear all,');
+s = await look();
+T('plays any text', s.lines > 40 && s.colors > 2, s);
+const link = await p.evaluate(() => location.hash);
+T('the address holds the text', /^#play=[\w-]{20,}$/.test(link), link);
+const p2 = await p.context().newPage();
+await p2.goto(base + '/web/index.html' + link);
+await p2.waitForFunction(() => globalThis.blooddocs?.game);
+T(
+  'a link opens the same battle',
+  await p2.evaluate(() => {
+    const t = blooddocs.editor.shown.filter((v) => v.el.classList.contains('war-px')).map((v) => v.text);
+    return t[0].startsWith('Dear all, please find') && t.join(' ').includes('終わり Dear all');
+  }),
+);
+await p2.goto(base + '/web/index.html?2#play=not~a~text');
+await p2.waitForFunction(() => globalThis.blooddocs?.game);
+T(
+  'a broken link opens the novel',
+  /^(Play War and Peace|On to \w+)$/.test(await p2.evaluate(() => document.querySelector('.war-go b').textContent)),
+);
+await p2.close();
 
 await p.evaluate(() => blooddocs.open('war-and-peace'));
 await p.waitForTimeout(500);

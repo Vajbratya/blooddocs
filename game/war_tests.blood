@@ -1,7 +1,7 @@
 namespace war
 
 fn field() -> War {
-    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
+    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], bombs: [], booms: [], items: [], edits: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
     g.w = 12
     g.h = 7
     for y in 0i32..7i32 {
@@ -35,11 +35,73 @@ test "the page decides how many soldiers there are" {
 
 test "a shot takes the one in front" {
     let g = field()
-    g.men.push(Man { x: 4.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0 })
-    g.men.push(Man { x: 5.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0 })
+    g.men.push(Man { x: 4.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0, kind: LINE, hp: 1 })
+    g.men.push(Man { x: 5.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0, kind: LINE, hp: 1 })
     assert g.step(0.001, 0.0, 0.0, 0.0, true) & KILLED != 0
     assert g.men[0].st == FALL
     assert g.men[1].st == WALK
+}
+
+test "a cannon opens a wall, and the map hears of it" {
+    let g = field()
+    g.arm = CANNON
+    g.px = 4.5
+    g.men.push(Man { x: 1.5, y: 5.5, st: WALK, tm: 0.0, step: 0.0, wait: 99.0, kind: LINE, hp: 1 })
+    let all: u32 = 0
+    for k in 0i32..40i32 { all |= g.step(0.02, 0.0, 0.0, 0.0, k == 0) }
+    assert all & BOOM != 0 && all & BROKE != 0
+    assert !g.solid(6, 2)
+    assert g.edits.len() > 0
+    for q in g.edits { assert q.to == 0 && q.x == 6 }
+    // The edge of the map stays.
+    g.px = 9.9
+    for k in 0i32..40i32 { let _ = g.step(0.02, 0.0, 0.0, 0.0, k == 0) }
+    assert g.solid(11, 2)
+}
+
+test "a blunderbuss takes who is near, a pen whoever it can see" {
+    let g = field()
+    for y in 0u32..3u32 { g.men.push(Man { x: 5.2, y: 1.8 + y.to_f32() * 0.7, st: WALK, tm: 0.0, step: 0.0, wait: 9.0, kind: LINE, hp: 1 }) }
+    g.arm = BLUNDERBUSS
+    let _ = g.step(0.001, 0.0, 0.0, 0.0, true)
+    assert g.alive() == 0
+    g.men.clear()
+    g.py = 4.5
+    g.men.push(Man { x: 10.2, y: 4.6, st: WALK, tm: 0.0, step: 0.0, wait: 9.0, kind: LINE, hp: 1 })
+    g.cool = 0.0
+    let _ = g.step(0.001, 0.0, 0.0, 0.0, true)
+    assert g.alive() == 1
+    g.cool = 0.0
+    g.arm = PEN
+    let _ = g.step(0.001, 0.0, 0.0, 0.0, true)
+    assert g.alive() == 0
+}
+
+test "the emperor comes last, and only after a fight" {
+    let g = field()
+    g.boss = 1
+    g.men.push(Man { x: 4.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0, kind: LINE, hp: 1 })
+    assert g.step(0.001, 0.0, 0.0, 0.0, true) & ARRIVED != 0
+    assert g.emperor() == 18
+    let g = field()
+    g.boss = 1
+    g.muster(3)
+    g.muster(0)
+    for _ in 0i32..20i32 { assert g.step(0.05, 0.0, 0.0, 0.0, false) & ARRIVED == 0 }
+    assert g.emperor() == 0
+}
+
+test "bread is eaten once" {
+    let g = field()
+    g.items.push(Item { x: 2, y: 2, kind: BREAD })
+    assert g.step(0.01, 0.0, 0.0, 0.0, false) & ATE != 0
+    assert g.step(0.01, 0.0, 0.0, 0.0, false) & ATE == 0
+    assert g.items.len() == 0 && g.edits.len() == 1
+}
+
+test "the damage of two things adds up" {
+    let x = both(HIT | 9u32 << 16, BOOM | 12u32 << 16)
+    assert x >> 16 == 21 && x & HIT != 0 && x & BOOM != 0
 }
 
 test "every letter gets one color" {

@@ -18,7 +18,8 @@ This page is the editor. Several people and several models can write in it at th
 - [ ] Open **Versions** and drag through every edit
 - [ ] Open **Branch**, change both sides and merge
 - [ ] Open **War and Peace** and type in the middle of 562,490 words
-- [ ] [Play the war part](#play), and hold \`Ctrl Z\` when you fall
+- [ ] [Play the war part](#play), hold \`Ctrl Z\` when you fall, and type Cannon over Pistol
+- [ ] Choose **Play this page** in the Open menu, and this text is the battlefield
 
 ## AI
 

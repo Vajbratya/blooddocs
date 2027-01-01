@@ -55,9 +55,11 @@
 - The screen is the novel. Each frame gives about 27,000 letters a color, with [`editor.paint`](docs/README.md#painting).
 - Every frame is one edit. Hold `Ctrl Z` and the battle runs backwards. Open Versions and it is a replay.
 - Health, shots and soldiers are text. Type a bigger number, and you have it. Type 0 soldiers, and there is peace.
-- The map is text too. Click a wall to open it.
+- What you hold is a word. Type Musket, Blunderbuss, Cannon or Sabre over Pistol. There is one more, and it is the best of them.
+- The map is text too. Click a wall to open it, or let the cannon do it.
+- Any text can be the screen. Paste an email, a contract or your code, and send the link to someone. The link holds the text.
 
-The game is 1,000 lines of Blood in [`game/`](game), compiled to 62 KB.
+Four battles of the novel, hussars, grenadiers, and Napoleon at the end. The game is 1,800 lines of Blood in [`game/`](game), compiled to 95 KB.
 
 ## Installation
 

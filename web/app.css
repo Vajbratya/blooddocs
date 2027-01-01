@@ -1057,6 +1057,22 @@ footer #saved {
   background: var(--bg);
   color: inherit;
 }
+#model textarea {
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  width: 100%;
+  min-height: 190px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: inherit;
+  resize: vertical;
+}
+#model.own {
+  width: min(560px, calc(100vw - 32px));
+}
 #model .ctl {
   display: flex;
   gap: 8px;
@@ -1119,16 +1135,41 @@ footer #saved {
   max-width: 748px;
   padding: 6px 24px;
 }
-.war-go {
+.war-panel {
   position: absolute;
   z-index: 5;
   left: 50%;
   top: calc((100% - 128px) / 2);
   transform: translate(-50%, -50%);
   display: grid;
-  gap: 6px;
+  justify-items: center;
+  gap: 8px;
   width: max-content;
-  max-width: min(92%, 520px);
+  max-width: min(92%, 560px);
+}
+.war-panel[hidden] {
+  display: none;
+}
+.war-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.war-more button {
+  padding: 8px 16px 9px;
+  border-radius: 8px;
+  background: #17120f;
+  color: #fff;
+  font-weight: 650;
+}
+.war-more button:hover {
+  background: #3a322e;
+}
+.war-go {
+  display: grid;
+  gap: 6px;
+  width: 100%;
   padding: 20px 30px 20px;
   border-radius: 8px;
   background: #d5180f;

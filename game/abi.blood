@@ -3,7 +3,7 @@ namespace war
 
 @export("w_new")
 pub fn w_new() -> u64 {
-    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
+    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], bombs: [], booms: [], items: [], edits: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
     match std.hot.try_box_new(move g) {
         .Ok(h) => h
         .Err(_) => 0
@@ -21,7 +21,7 @@ pub fn w_ink(mut out: [u32]) -> u32 {
     c.len().to_u32()
 }
 
-/// The map, row by row, 1 for a wall.
+/// The map, row by row: 0 is the floor, 1 a wall, 2 bread, 3 powder.
 @export("w_map")
 pub fn w_map(h: u64, w: u32, cells: [u8]) {
     let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
@@ -29,7 +29,11 @@ pub fn w_map(h: u64, w: u32, cells: [u8]) {
         g.w = w.to_i32()
         g.h = (cells.len() / w.to_u64()).to_i32()
         g.wall.clear()
-        for i in 0..(g.w * g.h).to_u64() { g.wall.push(cells[i]) }
+        g.items.clear()
+        for i in 0..(g.w * g.h).to_u64() {
+            g.wall.push(if cells[i] == 1 { 1 } else { 0 })
+            if cells[i] > 1 { g.items.push(Item { x: i.to_i32() % g.w, y: i.to_i32() / g.w, kind: cells[i] - 1 }) }
+        }
         g.far = Vec.filled(g.wall.len(), 9999)
         0
     }
@@ -46,12 +50,83 @@ pub fn w_start(h: u64, x: f32, y: f32, a: f32, seed: u32) {
         g.men.clear()
         g.balls.clear()
         g.drops.clear()
+        g.bombs.clear()
+        g.booms.clear()
+        g.edits.clear()
         g.dead = 0.0
         g.calm = 0.0
         g.hurt = 0.0
         g.kick = 0.0
+        g.cool = 0.0
         0
     }
+}
+
+/// Who comes: of a hundred new soldiers, how many are hussars and how many grenadiers, and whether
+/// the emperor comes last.
+@export("w_army")
+pub fn w_army(h: u64, horse: u32, bombers: u32, boss: u32) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        g.horse = horse.to_f32()
+        g.bombers = bombers.to_f32()
+        g.boss = if boss == 0 { 0 } else { 1 }
+        0
+    }
+}
+
+/// What the player holds, from 0 to 5: pistol, musket, blunderbuss, cannon, sabre, pen.
+@export("w_arm")
+pub fn w_arm(h: u64, arm: u32) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        let a: u8 = if arm > 5 { 0 } else { arm.to_u8() }
+        if g.arm != a {
+            g.arm = a
+            g.cool = 0.0
+            g.kick = 0.0
+        }
+        0
+    }
+}
+
+/// The emperor's health, 0 when he is not there.
+@export("w_boss")
+pub fn w_boss(h: u64) -> u32 {
+    std.hot.try_with_box_mut<War, u32>(h) { g => g.emperor() } ?? 0
+}
+
+/// Gives the emperor the health that the page says he has.
+@export("w_wound")
+pub fn w_wound(h: u64, hp: u32) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        for k in 0..g.men.len() {
+            let m = g.men[k]
+            if m.kind != EMPEROR || m.st >= FALL { continue }
+            if hp == 0 {
+                let _ = g.strike(k, 250)
+            } else {
+                g.men[k].hp = if hp > 99 { 99 } else { hp.to_u8() }
+            }
+        }
+        0
+    }
+}
+
+/// What the game changed on the map since the last time: column, row, and 0 for the floor, 1 for
+/// bread, 2 for powder.
+@export("w_edits")
+pub fn w_edits(h: u64, mut out: [u32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<War>(h) else { return 0 }
+    let k: u64 = 0
+    for q in g.edits {
+        if k + 3 > out.len() { break }
+        out[k] = q.x.to_u32()
+        out[k + 1] = q.y.to_u32()
+        out[k + 2] = q.to.to_u32()
+        k += 3
+    }
+    g.edits.clear()
+    let _ = std.hot.try_box_put(h, move g)
+    k.to_u32()
 }
 
 @export("w_muster")
@@ -163,6 +238,7 @@ pub fn w_save(h: u64, mut out: [u8]) -> u32 {
         two(mut p, mut out, m.y * 1024.0)
         two(mut p, mut out, m.st.to_u32().to_f32() * 8192.0 + lim(m.tm, 0.0, 8.1) * 1000.0)
         two(mut p, mut out, (m.wait + 10.0) * 1000.0)
+        two(mut p, mut out, (m.kind.to_u32() * 256 + m.hp.to_u32()).to_f32())
     }
     let n: f32 = 0.0
     for b in g.balls { if b.on { n += 1.0 } }
@@ -172,6 +248,20 @@ pub fn w_save(h: u64, mut out: [u8]) -> u32 {
         two(mut p, mut out, b.x * 1024.0)
         two(mut p, mut out, b.y * 1024.0)
         two(mut p, mut out, (b.vy.atan2(b.vx) + PI) * 10000.0)
+    }
+    two(mut p, mut out, g.boss.to_u32().to_f32())
+    n = 0.0
+    for b in g.bombs { if b.tm >= 0.0 { n += 1.0 } }
+    two(mut p, mut out, n)
+    for b in g.bombs {
+        if b.tm < 0.0 { continue }
+        two(mut p, mut out, b.x * 1024.0)
+        two(mut p, mut out, b.y * 1024.0)
+        two(mut p, mut out, b.z * 1024.0)
+        two(mut p, mut out, (b.vx + 30.0) * 1000.0)
+        two(mut p, mut out, (b.vy + 30.0) * 1000.0)
+        two(mut p, mut out, (b.vz + 30.0) * 1000.0)
+        two(mut p, mut out, (if b.mine { 1.0 } else { 0.0 }))
     }
     let _ = std.hot.try_box_put(h, move g)
     if p.full { 0 } else { p.at.to_u32() }
@@ -196,8 +286,9 @@ pub fn w_load(h: u64, b: [u8]) -> u32 {
             let s = back(mut p, b)
             let wait = back(mut p, b) / 1000.0 - 10.0
             let st = (s / 8192.0).floor()
-            if x > 40.0 || y > 40.0 || st > 4.0 { return 0 }
-            men.push(Man { x, y, st: st.to_u32().to_u8(), tm: (s - st * 8192.0) / 1000.0, step: k.to_f32(), wait })
+            let who = back(mut p, b).to_u32()
+            if x > 40.0 || y > 40.0 || st > 4.0 || who >> 8 > 3 { return 0 }
+            men.push(Man { x, y, st: st.to_u32().to_u8(), tm: (s - st * 8192.0) / 1000.0, step: k.to_f32(), wait, kind: (who >> 8).to_u8(), hp: (who & 255).to_u8() })
         }
         let q = back(mut p, b).to_u32()
         let balls: Vec<Ball> = []
@@ -206,6 +297,19 @@ pub fn w_load(h: u64, b: [u8]) -> u32 {
             let y = back(mut p, b) / 1024.0
             let c = back(mut p, b) / 10000.0 - PI
             balls.push(Ball { x, y, vx: c.cos() * 7.0, vy: c.sin() * 7.0, on: true })
+        }
+        let boss = back(mut p, b).to_u32()
+        let z = back(mut p, b).to_u32()
+        let bombs: Vec<Bomb> = []
+        for _ in 0..(if z > 200 { 0u32 } else { z }) {
+            let x = back(mut p, b) / 1024.0
+            let y = back(mut p, b) / 1024.0
+            let high = back(mut p, b) / 1024.0
+            let vx = back(mut p, b) / 1000.0 - 30.0
+            let vy = back(mut p, b) / 1000.0 - 30.0
+            let vz = back(mut p, b) / 1000.0 - 30.0
+            let mine = back(mut p, b) > 0.5
+            bombs.push(Bomb { x, y, z: high, vx, vy, vz, mine, tm: 0.0 })
         }
         if p.full { return 0 }
         g.px = px
@@ -216,6 +320,13 @@ pub fn w_load(h: u64, b: [u8]) -> u32 {
         g.seed = seed << 8 | 1
         g.men = move men
         g.balls = move balls
+        g.bombs = move bombs
+        g.booms.clear()
+        g.edits.clear()
+        g.boss = if boss > 2 { 0 } else { boss.to_u8() }
+        g.cool = 0.0
+        g.shake = 0.0
+        g.mark = 0.0
         g.drops.clear()
         g.kick = 0.0
         g.hurt = 0.0

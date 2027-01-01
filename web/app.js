@@ -342,6 +342,9 @@ const guideBytes = built(guide);
 const GUIDE = 'guide-' + [...guide].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 const BOOK = 'war-and-peace';
 const PLAY = 'play';
+const SITE = 'https://vajbratya.github.io/blooddocs/';
+/** As much of a text as goes into an address. */
+const short = (t) => (t.length > 5000 ? t.slice(0, 5000).replace(/\s+\S*$/, '') : t);
 let game = null;
 let DOCS = 'docs';
 let docsBytes;
@@ -508,20 +511,43 @@ const open = async (id, content) => {
       doc.apply(kept);
     } catch {}
   ed = act = make($('#main'), doc, cls);
-  if (typeof content === 'function') content(ed);
+  if (id === PLAY);
+  else if (typeof content === 'function') content(ed);
   else if (content) ed.setContent(content);
   if (id === PLAY) {
     // The game is a document that nobody keeps: every frame of it is an edit.
     const e = ed;
     store.set('last', id);
-    try {
-      history.replaceState(null, '', '#' + PLAY);
-    } catch {}
+    const own = typeof content === 'string' ? content.trim() : '';
     $('#saved').textContent = '';
-    const { play } = await import('./war.js');
+    const { play, pack } = await import('./war.js');
+    const at = own ? `${PLAY}=${await pack(short(own))}` : PLAY;
     if (ed !== e) return;
+    try {
+      history.replaceState(null, '', '#' + at);
+    } catch {}
     game = await play(e, {
       host: $('#desk'),
+      own,
+      more: (result) =>
+        [
+          ...(result
+            ? [
+                [
+                  'Post it',
+                  () =>
+                    window.open(
+                      'https://x.com/intent/post?' + new URLSearchParams({ text: result, url: SITE + '#' + at }),
+                      '_blank',
+                      'noopener',
+                    ),
+                ],
+                ['Copy it', () => copy(`${result} ${SITE}#${at}`, 'Result')],
+              ]
+            : []),
+          own ? ['Copy a link to this battle', () => copy(SITE + '#' + at, 'Link')] : null,
+          [own ? 'Another text' : 'Play your own text', () => ownWar()],
+        ].filter(Boolean),
       tell: (t) => ($('#speed').textContent = t),
       left: () => toast('The game stopped. Open the page again to go on.'),
     });
@@ -849,6 +875,9 @@ const acts = {
         ['book', 'The docs', () => open(DOCS)],
         ['text', 'War and Peace', () => open(BOOK), '562,000 words'],
         ['play', 'The war part', () => open(PLAY), 'A game in the text'],
+        ...(page === PLAY
+          ? []
+          : [['play', 'Play this page', () => open(PLAY, textOf(act)), 'Its letters are the screen']]),
         ...old.map((k) => [
           'page',
           'Your older copy of the guide',
@@ -2650,6 +2679,62 @@ const pageSetup = () => {
   document.body.append(box);
   box.showModal();
 };
+/** The words of a page, up to what a game needs. */
+const textOf = (e) => {
+  let t = '';
+  for (let id = e.doc.at(0), i = 0; id !== null && t.length < 50000 && i < 20000; id = e.doc.next(id), i++)
+    t += e.doc.text(id).replace(/[\x00-\x09\x0b-\x1f\ufffc]/g, ' ') + '\n';
+  return t.trim();
+};
+/** Makes a battle of someone's own words. */
+const ownWar = () => {
+  const text = h('textarea', {
+    rows: 9,
+    'aria-label': 'Your text',
+    placeholder: 'Paste anything: an email, a contract, your code.',
+  });
+  const words = () => {
+    const t = text.value.trim();
+    if (!t) text.focus();
+    return t;
+  };
+  const box = h(
+    'dialog',
+    { id: 'model', className: 'own', onclose: () => box.remove() },
+    h(
+      'form',
+      {
+        method: 'dialog',
+        onsubmit: (x) => {
+          const t = words();
+          if (!t) return x.preventDefault();
+          open(PLAY, t);
+        },
+      },
+      h('h2', {}, 'Play your own text'),
+      text,
+      h('p', {}, 'Each letter becomes a pixel of the game. The link holds the text, so nothing is sent to a server.'),
+      h('button', { className: 'go main' }, 'Play it'),
+      h(
+        'button',
+        {
+          type: 'button',
+          className: 'go',
+          onclick: async () => {
+            const t = words();
+            if (!t) return;
+            const { pack } = await import('./war.js');
+            copy(`${SITE}#${PLAY}=${await pack(short(t))}`, 'Link');
+          },
+        },
+        'Copy a link to it',
+      ),
+    ),
+  );
+  document.body.append(box);
+  box.showModal();
+  text.focus();
+};
 /** Shows the difference with a file as suggestions. */
 const compareWith = h('input', {
   type: 'file',
@@ -2839,9 +2924,27 @@ document.addEventListener(
   true,
 );
 const asked = location.hash.slice(1);
-await open(
-  /^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK || asked === PLAY ? asked : asked === 'docs' ? DOCS : GUIDE,
-);
+/** The text in an address that holds a battle. */
+const sent = (hash) =>
+  hash.startsWith(PLAY + '=')
+    ? import('./war.js').then((w) => w.unpack(hash.slice(PLAY.length + 1))).catch(() => '')
+    : Promise.resolve('');
+addEventListener('hashchange', () => {
+  const at = location.hash.slice(1);
+  if (at.startsWith(PLAY)) sent(at).then((t) => open(PLAY, t || undefined));
+});
+const words = await sent(asked);
+if (words) await open(PLAY, words);
+else
+  await open(
+    /^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK
+      ? asked
+      : asked.startsWith(PLAY)
+        ? PLAY
+        : asked === 'docs'
+          ? DOCS
+          : GUIDE,
+  );
 document.fonts?.ready.then(() => {
   for (const e of [ed, side])
     if (e) {
