@@ -17,7 +17,7 @@ const frame=()=>new Promise(r=>setTimeout(()=>requestAnimationFrame(()=>r()),0))
 const time=async(k,f,n=1)=>{const a=[];for(let i=0;i<n;i++){await frame();const t=performance.now();f(i);void el.scrollHeight;a.push(performance.now()-t)}a.sort((x,y)=>x-y);R[k]=a[a.length>>1];console.log(k,R[k])};
 const run=async(e)=>{try{await time('open',e.open);await e.ready?.();await time('type',e.type,21);await time('bold',e.bold);await time('undo',e.undo);await time('html',()=>{R.len=e.html().length});}catch(x){R.error=String(x&&x.stack||x)}window.done=1};\n`;
 const src = {
-  blooddocs: `import {loadEngine,Editor} from '../web/blooddocs.js';const engine=await loadEngine('/web/blooddocs.wasm');${common}
+  paragore: `import {loadEngine,Editor} from '../web/paragore.js';const engine=await loadEngine('/web/paragore.wasm');${common}
 const json={type:'doc',content:list.map(b=>b.h?{type:'heading',attrs:{level:b.h},content:[{type:'text',text:b.t}]}:{type:'paragraph',content:[{type:'text',text:b.t}]})};let ed,id;
 run({open(){ed=new Editor({element:el,engine,content:json})},ready(){id=ed.doc.at(mid);ed.doc.select(id,10);ed.st=null;ed.draw();ed.reveal(true);ed.draw()},type(){ed.run(d=>d.insert('x',1),{focus:false})},bold(){ed.run(d=>{d.selectAll();d.mark('bold')},{focus:false})},undo(){ed.run(d=>d.undo(),{focus:false})},html:()=>ed.getHTML()});`,
   tiptap: `import {Editor,StarterKit,AllSelection} from '../web/tiptap.js';${common}

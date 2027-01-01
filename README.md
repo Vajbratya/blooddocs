@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.png">
-    <img src="docs/media/logo-light.png" alt="Blood Docs" height="96">
+    <img src="docs/media/logo-light.png" alt="Paragore" height="96">
   </picture>
 </p>
 
@@ -46,8 +46,6 @@
 - **Batteries included.** Tables, comments, charts, diagrams, whiteboards, variables, math, mentions, media, code, toggles.
 - **Framework support.** React, Vue, Svelte, web component, Node. No runtime dependencies in the browser.
 
-<p align="center"><img src="docs/media/demo.gif" alt="Four AI writers and a person write on one page. Then all 562,490 words of War and Peace turn red in 9.5 ms." width="860"></p>
-
 ## War and Peace, the war part
 
 [Play it in the browser](https://vajbratya.github.io/blooddocs/#play), on a computer or a phone. It is an ordinary document:
@@ -76,8 +74,8 @@ npx github:Vajbratya/blooddocs
 ## Quick start
 
 ```js
-import { loadEngine, Editor } from 'blooddocs'
-import 'blooddocs/style.css'
+import { loadEngine, Editor } from 'paragore'
+import 'paragore/style.css'
 
 const editor = new Editor({
   element: document.querySelector('#editor'),
@@ -93,8 +91,8 @@ See the guides for [React](docs/README.md#react), [Vue, Svelte and web component
 ## AI
 
 ```js
-import { openai, anthropic, agent, completion } from 'blooddocs/ai'
-import { team } from 'blooddocs/recipes'
+import { openai, anthropic, agent, completion } from 'paragore/ai'
+import { team } from 'paragore/recipes'
 
 const gpt = openai({ url: '/api/openai', model: 'gpt-6-astra' })
 const claude = anthropic({ url: '/api/anthropic', model: 'claude-opus-5-6' })
@@ -120,7 +118,7 @@ A model edits through tools that run inside the engine, under its own author id.
 
 Everything below is in this repository under the MIT license. The last column is what the [Tiptap documentation](https://tiptap.dev/docs/editor/extensions/overview) lists for each feature, as of December 2026. Prices are from its [pricing page](https://tiptap.dev/pricing) on January 1, 2027, billed annually.
 
-| | Blood Docs | Tiptap |
+| | Paragore | Tiptap |
 | --- | :---: | --- |
 | AI agents that edit the document | ✓ | Paid add-on |
 | Tracked changes | ✓ | Paid add-on, $2,988 a year |
@@ -143,7 +141,7 @@ Everything below is in this repository under the MIT license. The last column is
 | Who wrote each character | ✓ | |
 | Make War and Peace bold | 9.5 ms | 8.6 s |
 
-Tiptap has a hosted cloud, a larger ecosystem and years of production use. Blood Docs reads and writes Tiptap JSON, so documents move in both directions.
+Tiptap has a hosted cloud, a larger ecosystem and years of production use. Paragore reads and writes Tiptap JSON, so documents move in both directions.
 
 ## For companies
 
@@ -171,7 +169,7 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor.
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Blood Docs | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
+| Paragore | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
 | Tiptap 3.35.4 | 83 | 1.2 | 183 | 111 | 4.2 |
 | Lexical 0.54 | 73 | 1.5 | 79 | 46 | 15 |
 | Quill 2.0.3 | 96 | 2.8 | 78 | 212 | 10 |
@@ -181,7 +179,7 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor.
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Blood Docs | 72 | 0.5 | 9.5 | 5.4 | 29 |
+| Paragore | 72 | 0.5 | 9.5 | 5.4 | 29 |
 | Tiptap 3.35.4 | 814 | 7.0 | 8.6 s | 10.5 s | 35 |
 | Lexical 0.54 | 663 | 11 | 699 | 650 | 145 |
 | Quill 2.0.3 | 1.3 s | 33 | 1.5 s | 17.3 s | 368 |

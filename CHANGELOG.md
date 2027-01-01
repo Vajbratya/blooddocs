@@ -2,6 +2,10 @@
 
 ## 0.6.0
 
+### Changed
+
+- The editor has a new name, Paragore. The package is `paragore`, the files are `paragore.js` and `paragore.css`, the class is `.paragore` and the element is `<paragore-editor>`. Saved pages move to the new name by themselves.
+
 ### Added
 
 - Five more weapons in the game. What you hold is a word on the page, and typing another one changes it.
@@ -21,7 +25,6 @@
 
 ### Changed
 
-- Rubric is now Blood Docs. The package is `blooddocs`, the files are `blooddocs.js` and `blooddocs.css`, the class is `.blooddocs` and the element is `<blood-docs>`.
 - The engine is built with Blood 0.0.29 and is 260 KB, 7 KB more for painting.
 - Diagrams use the colors and the font of the page, in both themes.
 - Reading a Word file outside a browser says that it needs one.

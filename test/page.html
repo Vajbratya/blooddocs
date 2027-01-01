@@ -84,8 +84,8 @@
 </style>
 <div id="e"></div>
 <script type="module">
-  import { loadEngine, Editor, Doc } from '/web/blooddocs.js';
-  const engine = await loadEngine('/web/blooddocs.wasm');
+  import { loadEngine, Editor, Doc } from '/web/paragore.js';
+  const engine = await loadEngine('/web/paragore.wasm');
   window.Doc = Doc;
   window.engine = engine;
   window.ed = new Editor({ element: document.getElementById('e'), engine, content: '', placeholder: 'Write' });

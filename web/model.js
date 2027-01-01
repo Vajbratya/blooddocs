@@ -123,7 +123,7 @@ export function choose(h, use) {
           } catch (x) {
             say.textContent =
               x instanceof TypeError
-                ? 'This page could not reach that address. The service may be off, or may not take calls from a web page. Then run Blood Docs with its own server, which makes the call.'
+                ? 'This page could not reach that address. The service may be off, or may not take calls from a web page. Then run Paragore with its own server, which makes the call.'
                 : x.message;
           }
           go.disabled = false;

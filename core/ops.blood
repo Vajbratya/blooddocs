@@ -1,7 +1,7 @@
 /// Operations. Four kinds change a document: insert text, show or hide characters, set a mark over
 /// a stretch, set a block attribute. Each carries (time, author), and the later one wins, so copies
 /// that exchange their logs agree. Undo, versions and review are read from the same log.
-namespace blooddocs
+namespace paragore
 
 /// Marks that do not grow when you type at their end.
 @inline

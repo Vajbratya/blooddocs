@@ -1,18 +1,18 @@
 {
-  "name": "blooddocs",
+  "name": "paragore",
   "version": "0.6.0",
   "description": "A Google Docs-style editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
   "type": "module",
   "license": "MIT",
-  "main": "./web/blooddocs.js",
-  "types": "./types/blooddocs.d.ts",
+  "main": "./web/paragore.js",
+  "types": "./types/paragore.d.ts",
   "sideEffects": [
     "./web/element.js"
   ],
   "exports": {
     ".": {
-      "types": "./types/blooddocs.d.ts",
-      "default": "./web/blooddocs.js"
+      "types": "./types/paragore.d.ts",
+      "default": "./web/paragore.js"
     },
     "./extras": {
       "types": "./types/extras.d.ts",
@@ -46,8 +46,8 @@
       "types": "./types/server.d.ts",
       "default": "./server.js"
     },
-    "./style.css": "./web/blooddocs.css",
-    "./blooddocs.wasm": "./web/blooddocs.wasm",
+    "./style.css": "./web/paragore.css",
+    "./paragore.wasm": "./web/paragore.wasm",
     "./ai": {
       "types": "./types/ai.d.ts",
       "default": "./web/ai.js"
@@ -74,7 +74,7 @@
     }
   },
   "bin": {
-    "blooddocs": "./server.js"
+    "paragore": "./server.js"
   },
   "files": [
     "web",

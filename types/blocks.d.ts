@@ -1,4 +1,4 @@
-import type { Editor, Extension } from './blooddocs.js';
+import type { Editor, Extension } from './paragore.js';
 
 export interface Note {
   id: number;

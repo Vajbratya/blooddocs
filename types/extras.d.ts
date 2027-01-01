@@ -1,4 +1,4 @@
-import type { Editor, Extension, Place } from './blooddocs.js';
+import type { Editor, Extension, Place } from './paragore.js';
 
 export interface Comment {
   id: string;

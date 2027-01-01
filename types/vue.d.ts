@@ -1,8 +1,8 @@
 import type { DefineComponent } from 'vue';
-import type { Editor, Extension, TiptapNode } from './blooddocs.js';
+import type { Editor, Extension, TiptapNode } from './paragore.js';
 
-/** `<BloodDocs :content="md" @change="save" />`. Emits `ready` and `change` with the editor, `ops` with bytes. */
-export const BloodDocs: DefineComponent<{
+/** `<Paragore :content="md" @change="save" />`. Emits `ready` and `change` with the editor, `ops` with bytes. */
+export const Paragore: DefineComponent<{
   content?: string | TiptapNode;
   placeholder?: string;
   extensions?: Extension[];

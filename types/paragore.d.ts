@@ -35,7 +35,7 @@ export const SIZES: string[];
 export const FONTS: [name: string, css: string][];
 /** How numbered lists count: `a`, `A`, `i`, `I`, `01`, `word` and `symbol`. */
 export const COUNTS: Record<string, (n: number) => string>;
-/** Loads and compiles `blooddocs.wasm`. One engine serves any number of editors. */
+/** Loads and compiles `paragore.wasm`. One engine serves any number of editors. */
 export function loadEngine(url?: string | URL): Promise<Engine>;
 
 export interface State {

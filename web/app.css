@@ -313,11 +313,11 @@ svg.ic {
   position: relative;
   background: var(--bg);
 }
-#side .blooddocs,
+#side .paragore,
 #main {
   height: 100%;
 }
-#side .blooddocs {
+#side .paragore {
   position: absolute;
   inset: 44px 0 0;
   height: auto;
@@ -824,7 +824,7 @@ footer #saved {
   max-width: 760px;
 }
 .front .rb-heading1.rb-top {
-  font-size: clamp(72px, 11vw, 168px);
+  font-size: clamp(72px, 13vw, 206px);
   padding: clamp(10px, 4vh, 48px) 0 clamp(26px, 3.4vw, 46px);
   margin: 0 -60px;
   text-align: center;
@@ -900,7 +900,7 @@ footer #saved {
     margin: 0;
   }
   .front .rb-heading1.rb-top {
-    font-size: 19.5vw;
+    font-size: 24vw;
     padding: 14px 0 30px;
   }
 }

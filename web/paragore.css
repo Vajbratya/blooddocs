@@ -1,6 +1,6 @@
-/** The look of Blood Docs's blocks. Every colour is a variable, so set your own on `.blooddocs`. Titles use
+/** The look of Paragore's blocks. Every colour is a variable, so set your own on `.paragore`. Titles use
  *  Grenze Gotisch and text uses Hanken Grotesk when your page loads them. */
-:where(.blooddocs) {
+:where(.paragore) {
   --bg: light-dark(#ffffff, #171314);
   --ink: light-dark(#17120f, #f3eeec);
   --dim: light-dark(#6d6563, #a89f9d);
@@ -15,11 +15,11 @@
   --text: 'Hanken Grotesk', system-ui, sans-serif;
   color: var(--ink);
 }
-:where(.blooddocs, .blooddocs *) {
+:where(.paragore, .paragore *) {
   box-sizing: border-box;
   min-width: 0;
 }
-:where(.blooddocs) button {
+:where(.paragore) button {
   font: inherit;
   color: inherit;
   background: none;
@@ -27,12 +27,12 @@
   padding: 0;
   cursor: pointer;
 }
-.blooddocs [hidden] {
+.paragore [hidden] {
   display: none !important;
 }
 
 /* the page */
-.blooddocs {
+.paragore {
   overflow-y: auto;
   overflow-x: hidden;
   position: relative;
@@ -336,7 +336,7 @@
   inherits: true;
   initial-value: #1a1415;
 }
-.blooddocs {
+.paragore {
   --panel: light-dark(#1a1415, #272022);
 }
 .rb-code {
@@ -365,14 +365,14 @@
 .rb-lang {
   left: 22px;
 }
-.blooddocs .rb-copy {
+.paragore .rb-copy {
   right: 12px;
   top: 21px;
   padding: 5px 10px;
   border-radius: 6px;
   color: var(--dim);
 }
-.blooddocs .rb-copy:hover {
+.paragore .rb-copy:hover {
   background: #ffffff1c;
   color: var(--ink);
 }
@@ -681,7 +681,7 @@ figure.rb {
 }
 
 /* pages */
-.blooddocs.rb-paged {
+.paragore.rb-paged {
   background: color-mix(in srgb, var(--ink) 9%, var(--bg));
 }
 .rb-paged .rb-code,
@@ -757,7 +757,7 @@ figure.rb {
 .rb-press .rb-sheet:last-child {
   break-after: auto;
 }
-.blooddocs.rb-press {
+.paragore.rb-press {
   overflow: visible;
   background: none;
 }

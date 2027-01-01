@@ -1,7 +1,7 @@
-import type { Editor, Extension } from './blooddocs.js';
+import type { Editor, Extension } from './paragore.js';
 
-/** `<blood-docs>`. Fires `ready`, `change` and `ops`. */
-export class BloodDocsElement extends HTMLElement {
+/** `<paragore-editor>`. Fires `ready`, `change` and `ops`. */
+export class ParagoreElement extends HTMLElement {
   editor: Editor | null;
   extensions?: Extension[];
   /** The document as Markdown. */

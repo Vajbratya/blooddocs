@@ -11,14 +11,14 @@ export const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export const local = {
   get(k) {
     try {
-      return localStorage.getItem('blooddocs.' + k);
+      return localStorage.getItem('paragore.' + k);
     } catch {
       return null;
     }
   },
   set(k, v) {
     try {
-      v === null ? localStorage.removeItem('blooddocs.' + k) : localStorage.setItem('blooddocs.' + k, v);
+      v === null ? localStorage.removeItem('paragore.' + k) : localStorage.setItem('paragore.' + k, v);
       return true;
     } catch {
       return false;
@@ -27,20 +27,21 @@ export const local = {
   keys() {
     try {
       return Object.keys(localStorage)
-        .filter((k) => k.startsWith('blooddocs.'))
-        .map((k) => k.slice('blooddocs.'.length));
+        .filter((k) => k.startsWith('paragore.'))
+        .map((k) => k.slice('paragore.'.length));
     } catch {
       return [];
     }
   },
 };
-// Pages that were saved while the editor was called Rubric.
+// Pages that were saved under the earlier names of the editor.
 try {
-  for (const k of Object.keys(localStorage))
-    if (k.startsWith('rubric.')) {
-      localStorage.setItem('blooddocs.' + k.slice(7), localStorage.getItem(k));
-      localStorage.removeItem(k);
-    }
+  for (const k of Object.keys(localStorage)) {
+    const [, rest] = /^(?:rubric|blooddocs)\.(.*)/s.exec(k) ?? [];
+    if (rest === undefined) continue;
+    localStorage.setItem('paragore.' + rest, localStorage.getItem(k));
+    localStorage.removeItem(k);
+  }
 } catch {}
 const rnd = () => Math.random().toString(36).slice(2, 10);
 /** A database document holds 256 KB, and base64 text is a third longer than its bytes. */

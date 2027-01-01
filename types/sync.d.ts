@@ -1,3 +1,3 @@
-import type { Desk, Editor } from './blooddocs.js';
+import type { Desk, Editor } from './paragore.js';
 
 export function sync(editor: Editor | Desk, url: string, me?: { name?: string; color?: string }): () => void;

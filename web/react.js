@@ -1,4 +1,4 @@
-/** Blood Docs for React 18 and 19. */
+/** Paragore for React 18 and 19. */
 import {
   createElement,
   useEffect,
@@ -8,11 +8,11 @@ import {
   useSyncExternalStore,
   forwardRef,
 } from 'react';
-import { loadEngine, Editor } from './blooddocs.js';
+import { loadEngine, Editor } from './paragore.js';
 
 /** Makes an editor when the element is on the page, and destroys it when it leaves.
  *  Returns [ref, editor]; `editor` is null until the engine has loaded. */
-export function useBloodDocs(options = {}, deps = []) {
+export function useParagore(options = {}, deps = []) {
   const ref = useRef(null);
   const [editor, set] = useState(null);
   const last = useRef(options);
@@ -37,7 +37,7 @@ export function useBloodDocs(options = {}, deps = []) {
 }
 
 /** Reads something from the editor, and draws again only when it changes. */
-export function useBloodDocsState(editor, read) {
+export function useParagoreState(editor, read) {
   const memo = useRef({ v: undefined, key: '' });
   const get = () => {
     if (!editor || editor.gone) return undefined;
@@ -61,11 +61,11 @@ export function useBloodDocsState(editor, read) {
   );
 }
 
-export const BloodDocs = forwardRef(function BloodDocs(
+export const Paragore = forwardRef(function Paragore(
   { content, placeholder, extensions, editable, onChange, onOps, wasm, className, style, children },
   out,
 ) {
-  const [ref, editor] = useBloodDocs({ content, placeholder, extensions, editable, onChange, onOps, wasm });
+  const [ref, editor] = useParagore({ content, placeholder, extensions, editable, onChange, onOps, wasm });
   useImperativeHandle(out, () => editor, [editor]);
   return createElement(
     'div',

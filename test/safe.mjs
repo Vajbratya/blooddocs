@@ -13,7 +13,7 @@ const { b, p } = await open('/test/page.html');
 await p.waitForFunction('window.ready');
 const J = (f, a) => p.evaluate(f, a);
 await J(async () => {
-  window.x = await import('/web/blooddocs.js');
+  window.x = await import('/web/paragore.js');
   window.wasm = await x.loadEngine();
   window.fresh = (o = {}) => {
     window.ed?.destroy();

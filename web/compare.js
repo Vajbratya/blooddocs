@@ -1,5 +1,5 @@
 /** Compares a document with another version of it, and offers the difference as suggestions. */
-import { Desk, Frag, TYPES } from './blooddocs.js';
+import { Desk, Frag, TYPES } from './paragore.js';
 import { diff } from './ai.js';
 
 const ROW = TYPES.indexOf('row');

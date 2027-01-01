@@ -1,4 +1,4 @@
-import type { Desk, Editor, Extension, Pin } from './blooddocs.js';
+import type { Desk, Editor, Extension, Pin } from './paragore.js';
 
 export interface Tool {
   name: string;

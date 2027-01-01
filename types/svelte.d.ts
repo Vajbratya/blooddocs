@@ -1,6 +1,6 @@
-import type { Editor, EditorOptions } from './blooddocs.js';
+import type { Editor, EditorOptions } from './paragore.js';
 
-export function blooddocs(
+export function paragore(
   node: HTMLElement,
   options?: Partial<EditorOptions> & {
     wasm?: string | URL;

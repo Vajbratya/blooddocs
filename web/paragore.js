@@ -1,7 +1,7 @@
 /**
- * Blood Docs: a rich text editor whose document engine is written in Blood.
+ * Paragore: a rich text editor whose document engine is written in Blood.
  *
- * The engine (blooddocs.wasm) owns the text, the undo steps, the versions, the merge rules, search and
+ * The engine (paragore.wasm) owns the text, the undo steps, the versions, the merge rules, search and
  * the page layout. This file does what only a browser can: it draws the blocks near the screen,
  * reads input events, and keeps the caret in step.
  */
@@ -57,10 +57,10 @@ const NOTHING = new Uint8Array(0);
 
 let compiled;
 /** Fetches and compiles the engine once per page. */
-export function loadEngine(url = new URL('./blooddocs.wasm', import.meta.url)) {
+export function loadEngine(url = new URL('./paragore.wasm', import.meta.url)) {
   return (compiled ??= fetch(url)
     .then((r) => {
-      if (!r.ok) throw new Error(`Blood Docs: ${url} answered ${r.status}`);
+      if (!r.ok) throw new Error(`Paragore: ${url} answered ${r.status}`);
       return r.arrayBuffer();
     })
     .then((b) => WebAssembly.compile(b))
@@ -89,7 +89,7 @@ export class Doc {
   }
   alloc(n) {
     const p = this.e.blood_alloc(n, 16) >>> 0;
-    if (!p) throw new Error('Blood Docs: out of memory');
+    if (!p) throw new Error('Paragore: out of memory');
     return p;
   }
   get out() {
@@ -1553,7 +1553,7 @@ export class Editor {
     this.editable = editable;
     this.placeholder = placeholder;
     this.scroller = element;
-    element.classList.add('blooddocs');
+    element.classList.add('paragore');
     const root = (this.root = document.createElement('div'));
     root.className = 'rb-page';
     root.contentEditable = editable ? 'true' : 'false';

@@ -1,4 +1,4 @@
-import type { TiptapNode } from './blooddocs.js';
+import type { TiptapNode } from './paragore.js';
 
 export interface PageSetup {
   on?: boolean;

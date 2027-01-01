@@ -1,8 +1,8 @@
-/** `<blood-docs placeholder="Write">Markdown or nothing</blood-docs>`, for pages without a
+/** `<paragore-editor placeholder="Write">Markdown or nothing</paragore-editor>`, for pages without a
  *  framework. The editor is at `element.editor`, and `change`, `ops` and `ready` are events. */
-import { loadEngine, Editor } from './blooddocs.js';
+import { loadEngine, Editor } from './paragore.js';
 
-export class BloodDocsElement extends HTMLElement {
+export class ParagoreElement extends HTMLElement {
   async connectedCallback() {
     if (this.editor || this.busy) return;
     this.busy = true;
@@ -46,4 +46,4 @@ export class BloodDocsElement extends HTMLElement {
     else this.pending = v;
   }
 }
-customElements.get('blood-docs') ?? customElements.define('blood-docs', BloodDocsElement);
+customElements.get('paragore-editor') ?? customElements.define('paragore-editor', ParagoreElement);

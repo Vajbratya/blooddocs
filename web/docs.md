@@ -1,6 +1,6 @@
 # Documentation
 
-Blood Docs is a Google Docs-style rich text editor for documents that people and AI models write together. The engine is a CRDT written in [Blood](https://blood-lang.org) and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
+Paragore is a Google Docs-style rich text editor for documents that people and AI models write together. The engine is a CRDT written in [Blood](https://blood-lang.org) and compiled to WebAssembly. The library around it is plain JavaScript with TypeScript types and no runtime dependencies in the browser.
 
 # Start
 
@@ -24,8 +24,8 @@ npm install github:Vajbratya/blooddocs
 The editor mounts on an element that has a height.
 
 ```js
-import { loadEngine, Editor } from 'blooddocs'
-import 'blooddocs/style.css'
+import { loadEngine, Editor } from 'paragore'
+import 'paragore/style.css'
 
 const editor = new Editor({
   element: document.querySelector('#page'),
@@ -42,34 +42,34 @@ editor.on('change', () => save(editor.getJSON()))
 ### React
 
 ```js
-import { BloodDocs, useBloodDocsState } from 'blooddocs/react'
+import { Paragore, useParagoreState } from 'paragore/react'
 
 function Page() {
   return (
-    <BloodDocs content="# Hello" style={{ height: 600 }} onChange={(ed) => save(ed.getMarkdown())}>
+    <Paragore content="# Hello" style={{ height: 600 }} onChange={(ed) => save(ed.getMarkdown())}>
       {(ed) => <Bar editor={ed} />}
-    </BloodDocs>
+    </Paragore>
   )
 }
 function Bar({ editor }) {
-  const words = useBloodDocsState(editor, (ed) => ed.state.words)
+  const words = useParagoreState(editor, (ed) => ed.state.words)
   return <button onClick={() => editor.exec('toggle', 'bold')}>Bold, {words} words</button>
 }
 ```
 
-`useBloodDocs(options)` returns `[ref, editor]` for a custom layout.
+`useParagore(options)` returns `[ref, editor]` for a custom layout.
 
 ### Vue, Svelte and web components
 
 ```js
 // Vue 3
-import { BloodDocs } from 'blooddocs/vue'	// <BloodDocs :content="md" @change="save" />
+import { Paragore } from 'paragore/vue'	// <Paragore :content="md" @change="save" />
 
 // Svelte
-import { blooddocs } from 'blooddocs/svelte'	// <div use:blooddocs={{ content, onChange }} />
+import { paragore } from 'paragore/svelte'	// <div use:paragore={{ content, onChange }} />
 
 // Any page
-import 'blooddocs/element'	// <blood-docs># Hello</blood-docs>
+import 'paragore/element'	// <paragore-editor># Hello</paragore-editor>
 ```
 
 # The document
@@ -112,12 +112,12 @@ editor.setContent(any)	// Markdown, HTML or Tiptap JSON
 editor.exec('insertMarkdown', '- one\n- two')
 ```
 
-Tiptap JSON goes both ways for headings, lists, tasks, quotes, code, tables with merged cells and column widths, images, details, mentions, formulas, text style and alignment. A node that Blood Docs does not know keeps its text.
+Tiptap JSON goes both ways for headings, lists, tasks, quotes, code, tables with merged cells and column widths, images, details, mentions, formulas, text style and alignment. A node that Paragore does not know keeps its text.
 
 Word files go both ways too:
 
 ```js
-import { toDocx, fromDocx } from 'blooddocs/docx'
+import { toDocx, fromDocx } from 'paragore/docx'
 
 editor.setContent(await fromDocx(new Uint8Array(await file.arrayBuffer())))
 const bytes = await toDocx(editor.getJSON())
@@ -126,7 +126,7 @@ const bytes = await toDocx(editor.getJSON())
 OpenDocument and EPUB use the same JSON, in the browser and in Node:
 
 ```js
-import { toOdt, toEpub } from 'blooddocs/convert'
+import { toOdt, toEpub } from 'paragore/convert'
 
 const odt = await toOdt(editor.getJSON(), { page: editor.pages.now, vars: editor.variables.values })
 const epub = await toEpub(editor.getJSON(), { title: 'Field guide', author: 'Ana' })
@@ -170,10 +170,10 @@ These work as you type: `#`, `-`, `1.`, `[]`, `>`, `!`, `+` and a space for bloc
 
 ## Blocks and objects
 
-Extensions from `blooddocs/blocks`. Each one is optional.
+Extensions from `paragore/blocks`. Each one is optional.
 
 ```js
-import { notes, variables, lock, charts, diagrams, board, media, ruby, pagebreak } from 'blooddocs/blocks'
+import { notes, variables, lock, charts, diagrams, board, media, ruby, pagebreak } from 'paragore/blocks'
 
 editor.use(notes({ edit: (note) => openForm(note) }))
 editor.notes.add('Source: annual report')	// a footnote at the caret
@@ -214,7 +214,7 @@ editor.exec('count', 'i')	// i, ii, iii in the numbered list at the caret
 `pages()` adds a page view with real page breaks, headers, footers and footnotes. The setup is stored in the document and shared by everyone.
 
 ```js
-import { pages, print } from 'blooddocs/pages'
+import { pages, print } from 'paragore/pages'
 
 editor.use(pages())
 editor.pages.set({
@@ -261,7 +261,7 @@ editor.exec('object', 'price', '19')
 Colors are CSS variables, and every block has a class:
 
 ```css
-.blooddocs { --red: #0a7; --ink: #111; --bg: #fff }
+.paragore { --red: #0a7; --ink: #111; --bg: #fff }
 .rb-heading1 { font: 700 40px/1.1 Georgia }
 .rb-callout { background: #eef }
 ```
@@ -284,7 +284,7 @@ The included server handles joining, catch-up, presence, persistence and reconne
 
 ```js
 // On the server:
-import { serve } from 'blooddocs/server'
+import { serve } from 'paragore/server'
 await serve({
   dir: './docs',
   allow: async (request, name) =>
@@ -292,7 +292,7 @@ await serve({
 })
 
 // In the page:
-import { sync } from 'blooddocs/sync'
+import { sync } from 'paragore/sync'
 const stop = sync(editor, 'wss://docs.example.com/plan', { name: 'Ana', color: '#1d49c9' })
 ```
 
@@ -308,7 +308,7 @@ const server = await serve({
   dir: './docs',
   allow,
   api: true,
-  webhook: { url: 'https://example.com/hooks/blooddocs', secret: process.env.HOOK_SECRET },
+  webhook: { url: 'https://example.com/hooks/paragore', secret: process.env.HOOK_SECRET },
 })
 
 await server.write('plan', '# Plan', { as: 'Importer' })
@@ -323,14 +323,14 @@ const word = await server.read('plan', 'docx')
 | `POST /api/documents/:name` | Adds Markdown at the end |
 | `DELETE /api/documents/:name` | Deletes the document |
 
-Every request goes through `allow`. Changes reach everyone who has the document open. The webhook receives `{ event, name, versions, words, at }` after each save, signed with HMAC SHA-256 in `x-blooddocs-signature`.
+Every request goes through `allow`. Changes reach everyone who has the document open. The webhook receives `{ event, name, versions, words, at }` after each save, signed with HMAC SHA-256 in `x-paragore-signature`.
 
 With a custom transport, a new replica sends `doc.have()` and gets `doc.missing(have)` back. `receive` returns 0 on success, 1 for malformed data and 2 when earlier updates are missing.
 
 ## Comments
 
 ```js
-import { comments } from 'blooddocs/extras'
+import { comments } from 'paragore/extras'
 
 const notes = comments({ me: user.id })
 editor.use(notes)
@@ -369,7 +369,7 @@ Suggestions are part of the document: they sync, they are saved, and an accepted
 `compare` shows the difference with another version as suggestions. It accepts Markdown, HTML, Tiptap JSON or an imported Word file.
 
 ```js
-import { compare } from 'blooddocs/compare'
+import { compare } from 'paragore/compare'
 
 compare(editor, await fromDocx(bytes), { name: 'contract-v2.docx' })
 compare(editor, markdown, { suggest: false })	// applies it, with as few edits as possible
@@ -400,7 +400,7 @@ A model is an author. It works on a fork under its own author id, and its edits 
 A model is a function: `model(prompt, { signal, onText, tools })` resolves to `{ text }`. Four adapters create one:
 
 ```js
-import { openai, anthropic, sdk, plain } from 'blooddocs/ai'
+import { openai, anthropic, sdk, plain } from 'paragore/ai'
 
 // OpenAI-compatible APIs: GPT, Gemini, Mistral, DeepSeek, Grok, Qwen, OpenRouter, Groq
 const cloud = openai({ url: '/api/ai', model: 'gpt-6-astra' })
@@ -440,7 +440,7 @@ Each model signs its text with its name, which `credits(editor)` reports. Overri
 ## Editing functions
 
 ```js
-import { edit, write, agent, completion } from 'blooddocs/ai'
+import { edit, write, agent, completion } from 'paragore/ai'
 
 await edit(model, editor, 'Make it warmer')	// the selected blocks, word by word
 await write(model, editor, 'Explain why')	// streams in at the caret, as real blocks
@@ -475,7 +475,7 @@ editor.restore(before)	// or take all of it back, formatting too
 
 # Recipes
 
-Ready-made functions from `blooddocs/recipes`, with their full source. In the live demo, each one runs on a new page with the model selected under **More → AI model**.
+Ready-made functions from `paragore/recipes`, with their full source. In the live demo, each one runs on a new page with the model selected under **More → AI model**.
 
 ## team
 
@@ -757,12 +757,12 @@ Colors are drawn on a canvas behind the text, so a new picture costs no layout. 
 
 ```js
 import { readFile } from 'node:fs/promises'
-import { Desk } from 'blooddocs'
-import { sync } from 'blooddocs/sync'
-import { openai } from 'blooddocs/ai'
-import { teammate } from 'blooddocs/recipes'
+import { Desk } from 'paragore'
+import { sync } from 'paragore/sync'
+import { openai } from 'paragore/ai'
+import { teammate } from 'paragore/recipes'
 
-const engine = await WebAssembly.compile(await readFile('node_modules/blooddocs/web/blooddocs.wasm'))
+const engine = await WebAssembly.compile(await readFile('node_modules/paragore/web/paragore.wasm'))
 const desk = new Desk({ engine })
 sync(desk, 'ws://localhost:8787/plan', { name: 'AI' })
 teammate(openai({ url: 'http://localhost:11434/v1', model: 'qwen3.5' }), desk)
@@ -776,7 +776,7 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor,
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Blood Docs | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
+| Paragore | 23 | 0.4 | 5.6 | 2.5 | 3.5 |
 | Tiptap 3.35.4 | 83 | 1.2 | 183 | 111 | 4.2 |
 | Lexical 0.54 | 73 | 1.5 | 79 | 46 | 15 |
 | Quill 2.0.3 | 96 | 2.8 | 78 | 212 | 10 |
@@ -786,7 +786,7 @@ Milliseconds, including layout. Chromium, 2 cores, a fresh page for each editor,
 
 | | Open | Type a letter | All bold | Undo | HTML |
 | --- | --- | --- | --- | --- | --- |
-| Blood Docs | 72 | 0.5 | 9.5 | 5.4 | 29 |
+| Paragore | 72 | 0.5 | 9.5 | 5.4 | 29 |
 | Tiptap 3.35.4 | 814 | 7.0 | 8.6 s | 10.5 s | 35 |
 | Lexical 0.54 | 663 | 11 | 699 | 650 | 145 |
 | Quill 2.0.3 | 1.3 s | 33 | 1.5 s | 17.3 s | 368 |

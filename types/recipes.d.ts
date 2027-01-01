@@ -1,5 +1,5 @@
 import type { AskOptions, Model } from './ai.js';
-import type { Desk, Editor, Extension } from './blooddocs.js';
+import type { Desk, Editor, Extension } from './paragore.js';
 
 export function team(
   model: Model | Model[],

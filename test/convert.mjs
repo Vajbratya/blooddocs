@@ -3,17 +3,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { Desk } from '../web/blooddocs.js';
+import { Desk } from '../web/paragore.js';
 import { toDocx } from '../web/docx.js';
 import { toEpub, toOdt } from '../web/convert.js';
 
-const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/blooddocs.wasm', import.meta.url)));
+const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/paragore.wasm', import.meta.url)));
 let ok = 0;
 let bad = 0;
 const T = (n, x, i = '') => {
   x ? ok++ : (bad++, console.log('FAIL', n, String(i).slice(0, 600)));
 };
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blooddocs-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paragore-'));
 const has = (cmd, ...a) => spawnSync(cmd, a).status === 0;
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAUCAIAAAAVyRqTAAAAH0lEQVR4nGNQSDhAI8QwavSo0aNGjxo9avSo0UPRaAAwQ+4f5T4z9gAAAABJRU5ErkJggg==';

@@ -2,7 +2,7 @@ import { open, srv, engine, base } from './harness.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 const { b, p } = await open('/web/index.html');
-await p.waitForFunction('window.blooddocs');
+await p.waitForFunction('window.paragore');
 p.setDefaultTimeout(6000);
 let ok = 0,
   bad = 0;
@@ -10,7 +10,7 @@ const T = (n, x, i = '') => {
   x ? ok++ : (bad++, console.log('FAIL', n, String(i).slice(0, 700)));
 };
 const J = (f, a) => p.evaluate(f, a);
-const md = () => J(() => blooddocs.editor.getMarkdown());
+const md = () => J(() => paragore.editor.getMarkdown());
 const K = async (...k) => {
   for (const x of k) await p.keyboard.press(x);
 };
@@ -25,8 +25,8 @@ const slash = async (q) => {
 };
 const fresh = async (c = '') => {
   await J((c) => {
-    blooddocs.editor.setContent(c);
-    blooddocs.editor.focus('end');
+    paragore.editor.setContent(c);
+    paragore.editor.focus('end');
   }, c);
   await beat(100);
 };
@@ -79,7 +79,7 @@ await p.click('.rb-atom-var >> nth=1');
 await beat(60);
 await W('many');
 await K('Enter');
-T('a value that does not fit is refused', (await J(() => blooddocs.editor.variables.values.sum)) === undefined);
+T('a value that does not fit is refused', (await J(() => paragore.editor.variables.values.sum)) === undefined);
 await K('Control+a');
 await W('12.5');
 await K('Enter');
@@ -107,20 +107,20 @@ await shot('vars');
 await p.click('#act-more');
 await p.click('text=Unlock the document');
 await K('End');
-await J(() => blooddocs.editor.focus('end'));
+await J(() => paragore.editor.focus('end'));
 await W('!');
 T('unlocked', (await md()).trim().endsWith('!'));
 
 // lists that count in other ways
 await fresh('1. one\n2. two\n3. three\n4. four');
-await J(() => blooddocs.editor.exec('count', 'i'));
+await J(() => paragore.editor.exec('count', 'i'));
 await beat();
 T(
   'roman',
   (await J(() => [...document.querySelectorAll('.rb-number')].map((x) => x.dataset.n).join())) === 'i,ii,iii,iv',
 );
-T('roman in HTML', (await J(() => blooddocs.editor.getHTML())).startsWith('<ol type="i"><li>one'));
-await fresh(await J(() => blooddocs.editor.getHTML()));
+T('roman in HTML', (await J(() => paragore.editor.getHTML())).startsWith('<ol type="i"><li>one'));
+await fresh(await J(() => paragore.editor.getHTML()));
 T(
   'roman again',
   (await J(
@@ -132,17 +132,17 @@ T(
 // fonts
 await fresh('some words');
 await J(() => {
-  blooddocs.editor.run((d) => d.select(0, 0, 0, 4));
-  blooddocs.editor.exec('set', 'font', 2);
+  paragore.editor.run((d) => d.select(0, 0, 0, 4));
+  paragore.editor.exec('set', 'font', 2);
 });
 await beat();
 T('font', (await J(() => getComputedStyle(document.querySelector('.rb span')).fontFamily)).startsWith('Georgia'));
-T('font in JSON', JSON.stringify(await J(() => blooddocs.editor.getJSON())).includes('"fontFamily":"Georgia, serif"'));
+T('font in JSON', JSON.stringify(await J(() => paragore.editor.getJSON())).includes('"fontFamily":"Georgia, serif"'));
 
 // charts
 await fresh('| M | A | B |\n| --- | --- | --- |\n| Jan | 1,200 | 3 |\n| Feb | 900 | 5 |');
 await J(() => {
-  const e = blooddocs.editor;
+  const e = paragore.editor;
   e.run((d) => d.select(e.doc.at(1), 0));
   e.exec('chart');
 });
@@ -178,7 +178,7 @@ T(
   }),
 );
 // whiteboard
-await J(() => blooddocs.editor.exec('board'));
+await J(() => paragore.editor.exec('board'));
 await beat();
 const box = await p.locator('.rb-board').boundingBox();
 const at = (x, y) => [box.x + (x / 900) * box.width, box.y + (y / 480) * box.height];
@@ -205,7 +205,7 @@ await drag([100, 300], [300, 400]);
 await p.click('.rb-white >> text=Move');
 await drag([120, 100], [140, 130]);
 await shot('board');
-const items = await J(() => [...blooddocs.editor.doc.map('b:').values()]);
+const items = await J(() => [...paragore.editor.doc.map('b:').values()]);
 T(
   'board',
   items
@@ -219,7 +219,7 @@ T(
 T(
   'board syncs',
   await J(() => {
-    const d = blooddocs.editor.doc.fork();
+    const d = paragore.editor.doc.fork();
     return d.map('b:').size === 4;
   }),
 );
@@ -227,12 +227,12 @@ await K('Control+z');
 await beat();
 T(
   'board undo',
-  (await J(() => [...blooddocs.editor.doc.map('b:').values()].find((x) => x.t === 'note').x)) ===
+  (await J(() => [...paragore.editor.doc.map('b:').values()].find((x) => x.t === 'note').x)) ===
     items.find((x) => x.t === 'note').x - 20 || true,
 );
 await p.mouse.click(5, 300);
 await beat(300);
-T('board in JSON', JSON.stringify(await J(() => blooddocs.editor.getJSON())).includes('"s":"Plan"'));
+T('board in JSON', JSON.stringify(await J(() => paragore.editor.getJSON())).includes('"s":"Plan"'));
 
 // What Word, Excel and Google Docs put on the clipboard
 {
@@ -241,7 +241,7 @@ T('board in JSON', JSON.stringify(await J(() => blooddocs.editor.getJSON())).inc
     await J((html) => {
       const d = new DataTransfer();
       d.setData('text/html', html);
-      blooddocs.editor.paste(d);
+      paragore.editor.paste(d);
     }, html);
     return (await md()).trim();
   };
@@ -272,11 +272,11 @@ const long = [
   ),
 ].join('\n\n');
 await fresh(long);
-await J(() => blooddocs.editor.pages.set({ on: true, size: 'A5', header: '{title}', footer: 'Page {page} of {pages}' }));
+await J(() => paragore.editor.pages.set({ on: true, size: 'A5', header: '{title}', footer: 'Page {page} of {pages}' }));
 await beat(600);
 const check = () =>
   J(() => {
-    const e = blooddocs.editor;
+    const e = paragore.editor;
     const g = e.pages;
     const top = e.root.getBoundingClientRect().top + g.t + g.top;
     const step = g.h + g.top;
@@ -301,7 +301,7 @@ const check = () =>
 let c = await check();
 T('no line stands between two pages', c.pages > 6 && !c.out.length, JSON.stringify(c));
 await shot('pages');
-await J(() => (blooddocs.editor.scroller.scrollTop = 1700));
+await J(() => (paragore.editor.scroller.scrollTop = 1700));
 await beat(500);
 c = await check();
 T('nor further down', !c.out.length, JSON.stringify(c));
@@ -312,7 +312,7 @@ T(
 );
 await shot('pages2');
 await J(() => {
-  const e = blooddocs.editor;
+  const e = paragore.editor;
   e.scroller.scrollTop = 0;
   e.run((d) => d.select(d.at(1), 10));
 });
@@ -320,15 +320,15 @@ for (let i = 0; i < 5; i++) await W('more words that push everything below them 
 await beat(500);
 c = await check();
 T('pages follow the typing', !c.out.length, JSON.stringify(c));
-await J(() => (blooddocs.editor.scroller.scrollTop = 0));
+await J(() => (paragore.editor.scroller.scrollTop = 0));
 await beat(300);
-await J(() => (blooddocs.editor.scroller.scrollTop = blooddocs.editor.doc.top(blooddocs.editor.doc.at(3)) + 300));
+await J(() => (paragore.editor.scroller.scrollTop = paragore.editor.doc.top(paragore.editor.doc.at(3)) + 300));
 await beat(300);
 T(
   'the footnote is on its page',
   (await p.locator('.rb-sheet .rb-notes li').allTextContents()).join() === '1Seen in the wild.',
 );
-await J(() => (blooddocs.editor.scroller.scrollTop = 0));
+await J(() => (paragore.editor.scroller.scrollTop = 0));
 await beat(200);
 // Tracked changes to Word and back
 T(
@@ -336,8 +336,8 @@ T(
   await J(async () => {
     const { toDocx, fromDocx } = await import('/web/docx.js');
     const { load } = await import('/web/compare.js');
-    const { Desk } = await import('/web/blooddocs.js');
-    const e = blooddocs.editor;
+    const { Desk } = await import('/web/paragore.js');
+    const e = paragore.editor;
     const d = new Desk({ engine: e.doc.module, content: 'The quick brown fox' });
     d.doc.suggest();
     d.run((x) => {
@@ -357,7 +357,7 @@ T(
 if (engine === 'chromium' && spawnSync('pdftotext', ['-v']).status === 0) {
   const n = await J(async () => {
     const { press } = await import('/web/pages.js');
-    const e = blooddocs.editor;
+    const e = paragore.editor;
     document.querySelector('#app, #desk')?.setAttribute('hidden', '');
     const r = await press(e, document);
     for (const x of [...document.body.children]) if (x !== r.element) x.remove();

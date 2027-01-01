@@ -1,6 +1,6 @@
-import type { Editor, EditorOptions } from './blooddocs.js';
+import type { Editor, EditorOptions } from './paragore.js';
 
-export function useBloodDocs(
+export function useParagore(
   options?: Partial<EditorOptions> & {
     wasm?: string | URL;
     onChange?(e: Editor): void;
@@ -8,5 +8,5 @@ export function useBloodDocs(
   },
   deps?: unknown[],
 ): [ref: { current: any }, editor: Editor | null];
-export function useBloodDocsState<T>(editor: Editor | null, read: (e: Editor) => T): T | undefined;
-export const BloodDocs: any;
+export function useParagoreState<T>(editor: Editor | null, read: (e: Editor) => T): T | undefined;
+export const Paragore: any;

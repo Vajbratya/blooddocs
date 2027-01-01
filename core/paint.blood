@@ -4,7 +4,7 @@
 /// of the first letter, a palette, and then how many letters take which color. Letters are found by
 /// when they were written, not by where they are, so the colors stay with their letters in every
 /// copy, and so that a page of 20,000 letters can be painted 60 times a second with one op each time.
-namespace blooddocs
+namespace paragore
 
 /// A stretch of letters with consecutive times, while it is being collected.
 struct Band {

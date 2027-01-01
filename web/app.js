@@ -1,4 +1,4 @@
-import { loadEngine, Editor, Doc, painted, TYPES, INKS, FONTS, table } from './blooddocs.js';
+import { loadEngine, Editor, Doc, painted, TYPES, INKS, FONTS, table } from './paragore.js';
 import { comments, columns, math } from './extras.js';
 import { Store, b64, un64, local as store } from './store.js';
 import { live as net } from './live.js';
@@ -126,7 +126,7 @@ const toast = (s) => {
   toastT = setTimeout(() => t.classList.remove('on'), Math.max(2600, s.length * 55));
 };
 
-const engine = await loadEngine(new URL('./blooddocs.wasm', import.meta.url));
+const engine = await loadEngine(new URL('./paragore.wasm', import.meta.url));
 
 // ── people ────────────────────────────────────────────────────────────────────────────────
 
@@ -229,7 +229,7 @@ const speed = once(() => {
 const sample = {
   n: 11723,
   words: 562490,
-  blooddocs: { open: 34.3, type: 0.6, bold: 7.1, undo: 6.1, save: 36.9 },
+  paragore: { open: 34.3, type: 0.6, bold: 7.1, undo: 6.1, save: 36.9 },
   tiptap: { open: 2020, type: 9.4, bold: 8892, undo: 6944, save: 44.1 },
 };
 let book;
@@ -251,26 +251,26 @@ const raceBlock = once(() => {
       const t = h('span');
       return [h('div', { className: 'bar ' + cls }, label, h('div', {}, i, t)), i, t];
     };
-    const [a, ai, at] = bar('r', 'Blood Docs');
+    const [a, ai, at] = bar('r', 'Paragore');
     const [b, bi, bt] = bar('t', 'Tiptap');
     const by = h('strong');
     list.append(h('div', { className: 'job' }, h('div', {}, h('b', {}, name), a, b), by));
-    rows[k] = { blooddocs: [ai, at], tiptap: [bi, bt], by, v: {} };
+    rows[k] = { paragore: [ai, at], tiptap: [bi, bt], by, v: {} };
   }
   const show = (w, k, t) => {
     const r = rows[k];
     if (t === null) r.v = {};
     else r.v[w] = t;
     const top = Math.max(...Object.values(r.v), 0.01);
-    for (const x of ['blooddocs', 'tiptap']) {
+    for (const x of ['paragore', 'tiptap']) {
       r[x][0].style.width = x in r.v ? `max(2px, ${(r.v[x] / top) * 100}%)` : '0';
       r[x][1].textContent = x in r.v ? ms(r.v[x]) : '';
     }
-    const f = r.v.tiptap / r.v.blooddocs;
+    const f = r.v.tiptap / r.v.paragore;
     r.by.textContent = f > 1.05 ? (f < 10 ? f.toFixed(1) : num(Math.round(f))) + '×' : '';
   };
-  for (const w of ['blooddocs', 'tiptap']) for (const [k] of JOBS) show(w, k, sample[w][k]);
-  note.textContent = `All ${num(sample.n)} blocks, ${num(sample.words)} words, measured in Chrome 159 on a 2-core Linux machine. Tiptap runs with its StarterKit. It keeps every block in the page, and Blood Docs keeps only the ones near the screen, which is most of the difference.`;
+  for (const w of ['paragore', 'tiptap']) for (const [k] of JOBS) show(w, k, sample[w][k]);
+  note.textContent = `All ${num(sample.n)} blocks, ${num(sample.words)} words, measured in Chrome 159 on a 2-core Linux machine. Tiptap runs with its StarterKit. It keeps every block in the page, and Paragore keeps only the ones near the screen, which is most of the difference.`;
   go.onclick = async () => {
     go.disabled = sel.disabled = true;
     go.textContent = 'Running';
@@ -285,7 +285,7 @@ const raceBlock = once(() => {
       e.destroy();
       host.remove();
       const r = await race({ engine, json, tell: show });
-      note.textContent = `${num(blocks)} blocks, ${num(words)} words, measured just now in this browser. Both wrote ${r.blooddocs.html === r.tiptap.html ? 'the same HTML' : 'HTML'}, ${num(r.blooddocs.html)} characters long.`;
+      note.textContent = `${num(blocks)} blocks, ${num(words)} words, measured just now in this browser. Both wrote ${r.paragore.html === r.tiptap.html ? 'the same HTML' : 'HTML'}, ${num(r.paragore.html)} characters long.`;
     } catch (e) {
       note.textContent = 'The race stopped: ' + e.message;
     }
@@ -305,7 +305,7 @@ let page = '';
 let baseV = 0;
 /** The model. The page gets one from claude.ai, from `server.js`, or from its reader. */
 const hosted = !!window.claude?.use;
-const home = window.blooddocsHome ?? {};
+const home = window.paragoreHome ?? {};
 const own = () => {
   const m = models.saved();
   return m
@@ -2946,7 +2946,7 @@ document.addEventListener(
   'click',
   (e) => {
     const a = e.target.closest?.(`a[href$="#play"], a[href$="#${CONTRACT}"]`);
-    if (!a || !a.closest('.blooddocs')) return;
+    if (!a || !a.closest('.paragore')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (a.hash === '#' + CONTRACT) toContract();
@@ -3017,7 +3017,7 @@ use('user').then(async (u) => {
   if (db) keeper.connect(db, writes, people.id);
 });
 Object.assign(window, {
-  blooddocs: {
+  paragore: {
     get editor() {
       return ed;
     },

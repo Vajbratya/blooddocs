@@ -2,7 +2,7 @@
  *  people who open the page start from the same characters. */
 export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
-export const guide = `# Blood Docs
+export const guide = `# Paragore
 
 War and Peace doesn't fit in Google Docs. Here it fits, and you can play it. A Google Docs-style editor, written in [Blood](https://blood-lang.org), with a 260 KB engine.
 
@@ -34,13 +34,13 @@ Latency of your own keystrokes, from the key press to the finished layout:
 
 <!--embed {"kind":"speed"}-->
 
-The same document and the same operations in Blood Docs and Tiptap 3.35.4:
+The same document and the same operations in Paragore and Tiptap 3.35.4:
 
 <!--embed {"kind":"race"}-->
 
 ## Compared with Tiptap
 
-| | Blood Docs | Tiptap |
+| | Paragore | Tiptap |
 | --- | --- | --- |
 | Make 562,490 words bold | 9.5 ms | 8.6 s |
 | Undo it | 5.4 ms | 10.5 s |
@@ -87,8 +87,8 @@ Tables with merged cells and resizable columns, lists inside cells, toggles, cal
 ## Quick start
 
 \`\`\`js
-import { loadEngine, Editor } from 'blooddocs'
-import { agent, completion } from 'blooddocs/ai'
+import { loadEngine, Editor } from 'paragore'
+import { agent, completion } from 'paragore/ai'
 
 const editor = new Editor({
   element: document.querySelector('#editor'),

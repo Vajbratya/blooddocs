@@ -1,4 +1,4 @@
-import type { Desk, Editor, TiptapNode } from './blooddocs.js';
+import type { Desk, Editor, TiptapNode } from './paragore.js';
 
 /** Offers what `content` has different as suggestions. Returns how many blocks differ. */
 export function compare(

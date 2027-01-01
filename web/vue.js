@@ -1,9 +1,9 @@
-/** Blood Docs for Vue 3. `<BloodDocs :content="md" @change="save" />` */
+/** Paragore for Vue 3. `<Paragore :content="md" @change="save" />` */
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { loadEngine, Editor } from './blooddocs.js';
+import { loadEngine, Editor } from './paragore.js';
 
-export const BloodDocs = defineComponent({
-  name: 'BloodDocs',
+export const Paragore = defineComponent({
+  name: 'Paragore',
   props: {
     content: null,
     placeholder: String,

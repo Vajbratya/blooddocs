@@ -1,1 +1,1 @@
-Package { name: "blooddocs", ffi: Ffi { symbols: ["r_*"] } }
+Package { name: "paragore", ffi: Ffi { symbols: ["r_*"] } }

@@ -1,8 +1,8 @@
 /**
- * The same document and the same five jobs, in Blood Docs and in Tiptap, one after the other, in the
+ * The same document and the same five jobs, in Paragore and in Tiptap, one after the other, in the
  * reader's own browser. Every time includes the layout the browser has to do to show the result.
  */
-import { Editor } from './blooddocs.js';
+import { Editor } from './paragore.js';
 
 export const JOBS = [
   ['open', 'Open the document'],
@@ -26,7 +26,7 @@ const box = (host) => {
   return d;
 };
 
-async function blooddocs(engine, json, host, tell) {
+async function paragore(engine, json, host, tell) {
   const el = box(host);
   const out = {};
   let ed;
@@ -81,7 +81,7 @@ async function blooddocs(engine, json, host, tell) {
 async function tiptap(json, host, tell) {
   const { Editor: Tiptap, StarterKit, AllSelection } = await import('./tiptap.js');
   const el = box(host);
-  el.classList.add('blooddocs');
+  el.classList.add('paragore');
   const out = {};
   let ed;
   try {
@@ -96,7 +96,7 @@ async function tiptap(json, host, tell) {
     });
     tell('open', out.open);
     const { view } = ed;
-    // The middle of the text, and on screen, as it is for Blood Docs.
+    // The middle of the text, and on screen, as it is for Paragore.
     let at = 0;
     const half = view.state.doc.childCount >> 1;
     view.state.doc.forEach((n, p, i) => {
@@ -146,10 +146,10 @@ export async function race({ engine, json, tell }) {
   host.inert = true;
   document.body.append(host);
   try {
-    const a = await blooddocs(engine, json, host, (j, t) => tell('blooddocs', j, t));
+    const a = await paragore(engine, json, host, (j, t) => tell('paragore', j, t));
     await frame();
     const b = await tiptap(json, host, (j, t) => tell('tiptap', j, t));
-    return { blooddocs: a, tiptap: b };
+    return { paragore: a, tiptap: b };
   } finally {
     host.remove();
   }

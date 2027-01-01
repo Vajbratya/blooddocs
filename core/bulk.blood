@@ -1,6 +1,6 @@
 //! Work on many letters at a time. Everything else in the engine is written one step at a time, and
 //! calls these where a document is long enough for it to matter.
-namespace blooddocs
+namespace paragore
 
 /// The first `x` in `t[p..e]`, or `e`.
 pub fn next_of(t: [u16], p0: u64, e: u64, x: u16) -> u64 {

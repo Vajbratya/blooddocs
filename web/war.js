@@ -309,7 +309,7 @@ export async function play(ed, { host, own = null, more = () => [], tell = () =>
   let sum = { time: 0, fired: 0, fell: 0, undone: 0 };
 
   const place = (i) => (own ? text[i][0] : text[i][0].split(',')[0]);
-  const KEY = 'blooddocs-war';
+  const KEY = 'paragore-war';
   try {
     if (!own) battle = Math.min(MAPS.length - 1, +localStorage.getItem(KEY) || 0);
   } catch {}

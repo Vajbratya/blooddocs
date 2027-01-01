@@ -1,6 +1,6 @@
 /** Blocks and objects for documents that do more: footnotes, variables, locked templates, charts,
  *  diagrams, media, page breaks and whiteboards. Each one is an extension for `new Editor`. */
-import { table } from './blooddocs.js';
+import { table } from './paragore.js';
 
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);

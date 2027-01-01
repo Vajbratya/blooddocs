@@ -1,7 +1,7 @@
-/** Blood Docs for Svelte 3 to 5, as an action: `<div use:blooddocs={{ content, onReady, onChange }}></div>` */
-import { loadEngine, Editor } from './blooddocs.js';
+/** Paragore for Svelte 3 to 5, as an action: `<div use:paragore={{ content, onReady, onChange }}></div>` */
+import { loadEngine, Editor } from './paragore.js';
 
-export function blooddocs(node, options = {}) {
+export function paragore(node, options = {}) {
   let ed = null;
   let gone = false;
   let o = options;

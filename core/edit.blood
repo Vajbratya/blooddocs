@@ -1,5 +1,5 @@
 /// What a person can do: every command works on the current selection and forms one undo step.
-namespace blooddocs
+namespace paragore
 
 @derive(Copy)
 pub struct Sel { b1: u32, o1: u32, b2: u32, o2: u32, empty: bool }

@@ -28,28 +28,28 @@ const build = async (name, code) => {
 };
 await build(
   'react',
-  `import {createElement as h,useState,StrictMode} from 'react';import {createRoot} from 'react-dom/client';import {BloodDocs,useBloodDocsState} from '../web/react.js';
-function Bar({ed}){const words=useBloodDocsState(ed,e=>e.state.words);return h('b',{id:'w'},String(words))}
-function App(){const [on,set]=useState(true);return h('div',null,h('button',{id:'t',onClick:()=>set(!on)},'x'),on&&h(BloodDocs,{content:'# React',wasm:'/web/blooddocs.wasm',style:{height:400},onChange:e=>{window.last=e.getMarkdown()},ref:e=>{window.ed=e}},ed=>h(Bar,{ed})))}
+  `import {createElement as h,useState,StrictMode} from 'react';import {createRoot} from 'react-dom/client';import {Paragore,useParagoreState} from '../web/react.js';
+function Bar({ed}){const words=useParagoreState(ed,e=>e.state.words);return h('b',{id:'w'},String(words))}
+function App(){const [on,set]=useState(true);return h('div',null,h('button',{id:'t',onClick:()=>set(!on)},'x'),on&&h(Paragore,{content:'# React',wasm:'/web/paragore.wasm',style:{height:400},onChange:e=>{window.last=e.getMarkdown()},ref:e=>{window.ed=e}},ed=>h(Bar,{ed})))}
 createRoot(document.getElementById('e')).render(h(StrictMode,null,h(App)));`,
 );
 await build(
   'vue',
-  `import {createApp,h} from 'vue/dist/vue.runtime.esm-bundler.js';import {BloodDocs} from '../web/vue.js';const app=createApp({render:()=>h(BloodDocs,{content:'# Vue',wasm:'/web/blooddocs.wasm',style:'height:400px',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}},{default:({editor})=>h('b',{id:'w'},editor.state.blocks)})});app.mount('#e');window.stop=()=>app.unmount();`,
+  `import {createApp,h} from 'vue/dist/vue.runtime.esm-bundler.js';import {Paragore} from '../web/vue.js';const app=createApp({render:()=>h(Paragore,{content:'# Vue',wasm:'/web/paragore.wasm',style:'height:400px',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}},{default:({editor})=>h('b',{id:'w'},editor.state.blocks)})});app.mount('#e');window.stop=()=>app.unmount();`,
 );
 await build(
   'svelte',
-  `import {blooddocs} from '../web/svelte.js';const n=document.getElementById('e');n.style.height='400px';n.style.overflow='auto';const a=blooddocs(n,{content:'# Svelte',wasm:'/web/blooddocs.wasm',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}});window.stop=a.destroy;`,
+  `import {paragore} from '../web/svelte.js';const n=document.getElementById('e');n.style.height='400px';n.style.overflow='auto';const a=paragore(n,{content:'# Svelte',wasm:'/web/paragore.wasm',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}});window.stop=a.destroy;`,
 );
 await build(
   'element',
-  `import '../web/element.js';document.getElementById('e').innerHTML='<blood-docs wasm="/web/blooddocs.wasm" style="height:400px"># Element</blood-docs>';document.querySelector('blood-docs').addEventListener('ready',e=>{window.ed=e.detail});document.querySelector('blood-docs').addEventListener('change',e=>{window.last=e.target.value});window.stop=()=>document.querySelector('blood-docs').remove();`,
+  `import '../web/element.js';document.getElementById('e').innerHTML='<paragore-editor wasm="/web/paragore.wasm" style="height:400px"># Element</paragore-editor>';document.querySelector('paragore-editor').addEventListener('ready',e=>{window.ed=e.detail});document.querySelector('paragore-editor').addEventListener('change',e=>{window.last=e.target.value});window.stop=()=>document.querySelector('paragore-editor').remove();`,
 );
 const { b, p, c } = await open('/test/page.html');
 for (const n of ['react', 'vue', 'svelte', 'element']) {
   fs.writeFileSync(
     root + `test/.${n}.html`,
-    `<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=/web/blooddocs.css><div id=e></div><script type=module src=/test/.${n}.js></script>`,
+    `<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=/web/paragore.css><div id=e></div><script type=module src=/test/.${n}.js></script>`,
   );
   await p.goto(base + `/test/.${n}.html`);
   await p.waitForFunction('window.ed', null, { timeout: 8000 }).catch(() => {});
@@ -137,7 +137,7 @@ T(
 await a.waitForTimeout(700);
 const was = await md(a);
 await s.close();
-T('kept in a file', fs.existsSync('/tmp/pk/docs/plan.blooddocs'));
+T('kept in a file', fs.existsSync('/tmp/pk/docs/plan.paragore'));
 await a.waitForFunction('!window.on');
 await a.evaluate(() =>
   ed.run((d) => {

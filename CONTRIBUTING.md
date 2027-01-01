@@ -6,7 +6,7 @@ Issues and pull requests are welcome.
 
 ```sh
 git clone https://github.com/Vajbratya/blooddocs
-cd blooddocs
+cd paragore
 npm install
 npx playwright install
 npm start        # http://localhost:8787
@@ -22,7 +22,7 @@ The JavaScript has no build step. The engine requires [Blood](https://blood-lang
 | Path                          | Contents                                                |
 | ----------------------------- | ------------------------------------------------------- |
 | `core/`                       | The engine, in Blood                                    |
-| `web/blooddocs.js`            | `Doc`, `Editor` and `Desk`                              |
+| `web/paragore.js`            | `Doc`, `Editor` and `Desk`                              |
 | `web/ai.js`, `web/recipes.js` | Model adapters, agents and recipes                      |
 | `game/`, `web/war.js`         | War and Peace, the war part                             |
 | `web/app.js`                  | The demo application                                    |

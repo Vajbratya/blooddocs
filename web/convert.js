@@ -1,7 +1,7 @@
 /** Documents as OpenDocument and EPUB files. Both are built from Tiptap JSON and need no page, so they
  *  work on a server too. */
 import { dataPicture, PAPER, says, setup, zip } from './docx.js';
-import { COUNTS } from './blooddocs.js';
+import { COUNTS } from './paragore.js';
 
 const esc = (s) =>
   String(s ?? '')
@@ -365,7 +365,7 @@ export async function toEpub(
     [
       'OEBPS/book.opf',
       HEAD +
-        `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:blooddocs:${h.toString(16)}</dc:identifier><dc:title>${esc(title)}</dc:title><dc:language>${esc(language)}</dc:language>${author ? `<dc:creator>${esc(author)}</dc:creator>` : ''}<meta property="dcterms:modified">${now.toISOString().slice(0, 19)}Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="style.css" media-type="text/css"/>${chapters.map(([n], i) => `<item id="c${i + 1}" href="${n}" media-type="application/xhtml+xml"/>`).join('')}${media.map(([n, , t], i) => `<item id="m${i + 1}" href="${n}" media-type="${t}"/>`).join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('')}</spine></package>`,
+        `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:paragore:${h.toString(16)}</dc:identifier><dc:title>${esc(title)}</dc:title><dc:language>${esc(language)}</dc:language>${author ? `<dc:creator>${esc(author)}</dc:creator>` : ''}<meta property="dcterms:modified">${now.toISOString().slice(0, 19)}Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="css" href="style.css" media-type="text/css"/>${chapters.map(([n], i) => `<item id="c${i + 1}" href="${n}" media-type="application/xhtml+xml"/>`).join('')}${media.map(([n, , t], i) => `<item id="m${i + 1}" href="${n}" media-type="${t}"/>`).join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('')}</spine></package>`,
     ],
     [
       'OEBPS/nav.xhtml',

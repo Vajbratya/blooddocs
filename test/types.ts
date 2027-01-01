@@ -1,16 +1,16 @@
 // Compiled, never run: `npx tsc -p test`. It uses the library the way the docs do.
-import { Desk, Doc, Editor, loadEngine } from 'blooddocs';
-import { agent, anthropic, completion, edit, openai, plain, sdk, write } from 'blooddocs/ai';
-import { fromDocx, toDocx } from 'blooddocs/docx';
-import { columns, comments, math } from 'blooddocs/extras';
-import { useBloodDocs } from 'blooddocs/react';
-import { branches, credits, critic, mirror, teammate, team } from 'blooddocs/recipes';
-import { serve } from 'blooddocs/server';
-import { board, charts, notes as footnotes, variables } from 'blooddocs/blocks';
-import { compare } from 'blooddocs/compare';
-import { toEpub, toOdt } from 'blooddocs/convert';
-import { pages, print } from 'blooddocs/pages';
-import { sync } from 'blooddocs/sync';
+import { Desk, Doc, Editor, loadEngine } from 'paragore';
+import { agent, anthropic, completion, edit, openai, plain, sdk, write } from 'paragore/ai';
+import { fromDocx, toDocx } from 'paragore/docx';
+import { columns, comments, math } from 'paragore/extras';
+import { useParagore } from 'paragore/react';
+import { branches, credits, critic, mirror, teammate, team } from 'paragore/recipes';
+import { serve } from 'paragore/server';
+import { board, charts, notes as footnotes, variables } from 'paragore/blocks';
+import { compare } from 'paragore/compare';
+import { toEpub, toOdt } from 'paragore/convert';
+import { pages, print } from 'paragore/pages';
+import { sync } from 'paragore/sync';
 
 export async function use(element: HTMLElement) {
   const engine = await loadEngine();
@@ -61,10 +61,10 @@ export async function use(element: HTMLElement) {
   (await server.read('plan', 'md'))?.trim();
   await server.write('plan', '# Hi', { suggest: true });
   new Doc(engine).apply(editor.doc.since());
-  const [ref] = useBloodDocs({ content: '' });
+  const [ref] = useParagore({ content: '' });
   // @ts-expect-error there is no such mark
   editor.doc.mark('blink');
   // @ts-expect-error the AI functions are not in the main entry
-  type Wrong = import('blooddocs').edit;
+  type Wrong = import('paragore').edit;
   return [stop, ref, sdk({ ai: {}, model: 'x' })];
 }

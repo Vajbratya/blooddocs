@@ -1,6 +1,6 @@
 /// The log as bytes. A batch names its authors once, then lists ops. Characters are referred to by
 /// (author, time), never by position, so a batch means the same thing in every copy.
-namespace blooddocs
+namespace paragore
 
 pub fn put(mut o: Vec<u8>, x: u32) {
     let v = x

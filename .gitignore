@@ -1,7 +1,7 @@
 node_modules
 *.new
 *.tgz
-blooddocs-docs
+paragore-docs
 docs-data
 bench/.*
 test/.*
