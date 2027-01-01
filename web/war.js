@@ -738,10 +738,22 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
       frame(() => {});
     }
   };
+  let sizing;
   on(window, 'resize', () => {
-    if (!frames || phase === 'idle') return;
-    const { w } = layout();
-    box.style.setProperty('--war', (parseFloat(box.style.getPropertyValue('--war')) * w) / wide + 'px');
+    clearTimeout(sizing);
+    sizing = setTimeout(() => {
+      if (ed.gone) return;
+      // Before the first step the page is set again. In a battle its lines stay and the letters grow.
+      if (phase === 'idle') {
+        write();
+        look();
+        ed.forget();
+      } else {
+        const k = box.clientWidth / wide;
+        box.style.setProperty('--war', parseFloat(box.style.getPropertyValue('--war')) * k + 'px');
+        high *= k;
+      }
+    }, 120);
   });
   function end() {
     if (stop.signal.aborted) return;

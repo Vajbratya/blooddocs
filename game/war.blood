@@ -336,6 +336,8 @@ pub fn War.step(mut g: War, dt: f32, ahead: f32, side: f32, turn: f32, fire: boo
         }
         g.men[k] = m
     }
+    // Peace is for everyone, and for what is still in the air.
+    if g.alive() == 0 { g.balls.clear() }
     for k in 0..g.balls.len() {
         let b = g.balls[k]
         if !b.on { continue }
