@@ -29,7 +29,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-<p align="center"><img src="docs/media/demo.gif" alt="Four AI writers and a person write on one page. Then all 562,490 words of War and Peace turn red in 9.5 ms." width="860"></p>
+<p align="center"><a href="https://vajbratya.github.io/blooddocs/#play"><img src="docs/media/war.webp" alt="A shooter drawn with the letters of War and Peace, inside a text editor. Typing Cannon over Pistol changes the gun. Typing Pen over it draws a line of ink through everyone. Deleting the squares after Napoleon's name takes his health." width="860"></a></p>
 
 ## Features
 
@@ -46,9 +46,9 @@
 - **Batteries included.** Tables, comments, charts, diagrams, whiteboards, variables, math, mentions, media, code, toggles.
 - **Framework support.** React, Vue, Svelte, web component, Node. No runtime dependencies in the browser.
 
-## War and Peace, the war part
+<p align="center"><img src="docs/media/demo.gif" alt="Four AI writers and a person write on one page. Then all 562,490 words of War and Peace turn red in 9.5 ms." width="860"></p>
 
-<p align="center"><a href="https://vajbratya.github.io/blooddocs/#play"><img src="docs/media/war.webp" alt="A first-person shooter drawn with the letters of War and Peace. The player falls, holds Ctrl Z, and the battle runs backwards." width="860"></a></p>
+## War and Peace, the war part
 
 [Play it in the browser](https://vajbratya.github.io/blooddocs/#play), on a computer or a phone. It is an ordinary document:
 
