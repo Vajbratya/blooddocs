@@ -1753,7 +1753,7 @@ const handle = (e) => {
     if (!v?.el.isConnected) return (g.hidden = true);
     const o = e.overlay.getBoundingClientRect();
     const r = v.el.getBoundingClientRect();
-    if (page === GUIDE && v.el.matches('.rb-top, .rb-top ~ .rb-lead')) return (g.hidden = true);
+    if (page === GUIDE && v.el.matches('.rb-heading1.rb-top, .rb-heading1.rb-top ~ .rb-lead')) return (g.hidden = true);
     const cs = getComputedStyle(v.el);
     const lh = parseFloat(cs.lineHeight) || 27;
     g.style.transform = `translate(${Math.max(0, r.left - o.left - 52)}px, ${r.top - o.top + (parseFloat(cs.paddingTop) || 0) + Math.min(lh, 40) / 2 - 14}px)`;
