@@ -26,12 +26,12 @@ const chart = (ink, dim, red) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 250" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Time to type a letter in, and to make bold, a document of 562,490 words in five editors">${parts.join('')}<text x="0" y="240" font-size="13" fill="${dim}">War and Peace, 562,490 words in 11,723 blocks. Chromium, 2 cores. Shorter is better.</text></svg>`;
 };
 fs.writeFileSync(new URL('speed-light.svg', here), chart('#171314', '#6d6563', '#d3160c'));
-fs.writeFileSync(new URL('speed-dark.svg', here), chart('#e9e3e1', '#a89f9d', '#ff5a4a'));
+fs.writeFileSync(new URL('speed-dark.svg', here), chart('#e9e3e1', '#a89f9d', '#ff3527'));
 
 const b = await playwright.chromium.launch();
 const p = await b.newPage({ deviceScaleFactor: 2 });
 const fonts = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Hanken+Grotesk:wght@500;700&display=swap">';
-for (const [name, color] of [['light', '#d3160c'], ['dark', '#ff5a4a']]) {
+for (const [name, color] of [['light', '#d3160c'], ['dark', '#ff3527']]) {
   await p.setContent(`${fonts}<body style="margin:0;background:transparent"><h1 style="font:600 120px/1 'Grenze Gotisch';color:${color};margin:0;padding:6px 10px 14px;display:inline-block">Blood Docs</h1>`);
   await p.evaluate(() => document.fonts.ready);
   await p.locator('h1').screenshot({ path: new URL(`logo-${name}.png`, here).pathname, omitBackground: true });

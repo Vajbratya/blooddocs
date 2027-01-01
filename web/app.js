@@ -2803,7 +2803,7 @@ document.addEventListener('visibilitychange', () => document.hidden && ed?.save(
 // ── begin ─────────────────────────────────────────────────────────────────────────────────
 
 const asked = location.hash.slice(1);
-await open(/^p-[a-z0-9]{4,20}$/.test(asked) ? asked : asked === 'docs' ? DOCS : GUIDE);
+await open(/^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK ? asked : asked === 'docs' ? DOCS : GUIDE);
 document.fonts?.ready.then(() => {
   for (const e of [ed, side])
     if (e) {
