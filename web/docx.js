@@ -211,11 +211,18 @@ export async function toDocx(json, { picture = dataPicture, page, vars, now = ne
       )
       .join('')}</w:r>`;
     const by = m.insertion ?? m.deletion;
+    // A variable is a content control in Word.
+    const field = (x) =>
+      n.type === 'atom' && n.attrs?.kind === 'var'
+        ? `<w:sdt><w:sdtPr><w:alias w:val="${esc(n.attrs.value ?? '')}"/><w:tag w:val="variable"/></w:sdtPr><w:sdtContent>${x}</w:sdtContent></w:sdt>`
+        : x;
     if (by) {
       const tag = m.deletion ? 'w:del' : 'w:ins';
-      return `<${tag} w:id="${++changes}" w:author="${esc(by.author || 'Unknown')}" w:date="${when}">${r}</${tag}>`;
+      return field(
+        `<${tag} w:id="${++changes}" w:author="${esc(by.author || 'Unknown')}" w:date="${when}">${r}</${tag}>`,
+      );
     }
-    return m.link ? `<w:hyperlink r:id="${rel('hyperlink', m.link.href ?? '', true)}">${r}</w:hyperlink>` : r;
+    return m.link ? `<w:hyperlink r:id="${rel('hyperlink', m.link.href ?? '', true)}">${r}</w:hyperlink>` : field(r);
   };
   const inline = (n) => (n.content ?? []).map(run).join('');
   const para = (body, { style = '', num, level = 0, ind = 0, align, extra = '' } = {}) => {
@@ -550,6 +557,15 @@ export async function fromDocx(bytes) {
       if (n === 'hyperlink') {
         const id = x.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
         await runs(x, rels.get(id) ?? link, out, change);
+      } else if (n === 'sdt' && val(one(one(x, 'sdtPr'), 'tag')) === 'variable') {
+        // It is a variable again, unless somebody typed over its name in Word.
+        const value = val(one(one(x, 'sdtPr'), 'alias')) ?? '';
+        const inside = [];
+        await runs(one(x, 'sdtContent'), link, inside, change);
+        const marks = inside[0]?.marks;
+        if (inside.map((t) => t.text ?? '').join('') === `[${value.split('|')[0]}]`)
+          out.push({ type: 'atom', attrs: { kind: 'var', value }, ...(marks ? { marks } : {}) });
+        else out.push(...inside);
       } else if (n === 'smartTag' || n === 'sdt' || n === 'sdtContent' || n === 'fldSimple')
         await runs(x, link, out, change);
       else if (n === 'oMath' || n === 'oMathPara') {
@@ -705,7 +721,9 @@ export async function fromDocx(bytes) {
     return out;
   };
   const tableOf = async (t) => {
-    const w = kids(one(t, 'tblGrid'), 'gridCol').map((g) => Math.round(+(val(g, 'w') ?? 0) / 15));
+    let w = kids(one(t, 'tblGrid'), 'gridCol').map((g) => Math.round(+(val(g, 'w') ?? 0) / 15));
+    // Equal columns across the whole line are how a table starts here, so they need no widths.
+    if (w.every((x) => Math.abs(x - w[0]) < 2) && Math.abs(w.reduce((a, b) => a + b, 0) - 624) < 8) w = [];
     const rows = [];
     const open = [];
     for (const r of kids(t, 'tr')) {
@@ -726,6 +744,13 @@ export async function fromDocx(bytes) {
             },
             content: await body(c),
           };
+          // The first row is a header, which is bold without a mark.
+          const words = rows.length ? [] : cell.content.flatMap((b) => b.content ?? []);
+          if (words.every((x) => x.marks?.some((m) => m.type === 'bold')))
+            for (const x of words) {
+              x.marks = x.marks.filter((m) => m.type !== 'bold');
+              if (!x.marks.length) delete x.marks;
+            }
           open[col] = vm ? cell : null;
           row.content.push(cell);
         }

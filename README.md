@@ -141,7 +141,7 @@ Everything below is in this repository under the MIT license. The last column is
 | Who wrote each character | ✓ | |
 | Make War and Peace bold | 9.5 ms | 8.6 s |
 
-Tiptap has a hosted cloud, a larger ecosystem and years of production use. Paragore reads and writes Tiptap JSON, so documents move in both directions.
+**Bring your documents.** Paragore reads and writes Tiptap JSON, so they move in both directions. Tiptap sells a hosted cloud. Paragore runs on your own server, or on none at all.
 
 ## For companies
 

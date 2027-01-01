@@ -51,7 +51,7 @@ The same document and the same operations in Paragore and Tiptap 3.35.4:
 | Branch a document and merge it | Included | Not listed |
 | The author of every character | Included | Not listed |
 
-Everything in the first column is in one package, under the MIT license. Prices are from the [Tiptap pricing page](https://tiptap.dev/pricing) on January 1, 2027, billed annually. Its features are as its documentation lists them. Tiptap has a hosted cloud, a larger ecosystem and years of production use. Documents move in both directions as Tiptap JSON.
+Everything in the first column is in one package, under the MIT license. Prices are from the [Tiptap pricing page](https://tiptap.dev/pricing) on January 1, 2027, billed annually. Its features are as its documentation lists them. Documents move in both directions as Tiptap JSON. Tiptap sells a hosted cloud. Paragore runs on your own server, or on none at all.
 
 ## For companies
 

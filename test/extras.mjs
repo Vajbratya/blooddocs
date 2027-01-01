@@ -176,12 +176,12 @@ const src = {
             {
               type: 'tableHeader',
               attrs: { colspan: 1, rowspan: 1 },
-              content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'h' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'h' }] }],
             },
             {
               type: 'tableHeader',
               attrs: { colspan: 2, rowspan: 2 },
-              content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'big' }] }],
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'big' }] }],
             },
           ],
         },

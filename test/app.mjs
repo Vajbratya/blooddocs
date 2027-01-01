@@ -285,6 +285,22 @@ T(
   (await md()).includes('| Platform | $4,600 |') && !(await md()).includes('24 hours'),
   await md(),
 );
+// A trip through Word changes nothing, and what the other side changed there is all that shows
+const trip = await p.evaluate(async () => {
+  const { toDocx, fromDocx } = await import('/web/docx.js');
+  const { compare } = await import('/web/compare.js');
+  const ed = paragore.editor;
+  ed.setContent(ed.getMarkdown());
+  const word = async (json) => fromDocx(new Uint8Array(await new Blob([await toDocx(json)]).arrayBuffer()));
+  const same = compare(ed, await word(ed.getJSON()));
+  const theirs = JSON.parse(
+    JSON.stringify(ed.getJSON())
+      .replace('$4,600', '$9,100')
+      .replace('{"kind":"var","value":"Client"}', '{"kind":"var","value":"Buyer"}'),
+  );
+  return [same, compare(ed, await word(theirs))].join();
+});
+T('a contract through Word', trip === '0,2', trip);
 console.log(engine, 'app ok', ok, 'bad', bad, 'errs', p.errs.length);
 await b.close();
 srv.close();
