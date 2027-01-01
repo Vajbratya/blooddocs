@@ -48,7 +48,7 @@
 
 ## War and Peace, the war part
 
-<p align="center"><a href="https://vajbratya.github.io/blooddocs/#play"><img src="docs/media/war.gif" alt="A first-person shooter drawn with the letters of War and Peace. The player falls, holds Ctrl Z, and the battle runs backwards." width="860"></a></p>
+<p align="center"><a href="https://vajbratya.github.io/blooddocs/#play"><img src="docs/media/war.webp" alt="A first-person shooter drawn with the letters of War and Peace. The player falls, holds Ctrl Z, and the battle runs backwards." width="860"></a></p>
 
 [Play it in the browser](https://vajbratya.github.io/blooddocs/#play), on a computer or a phone. It is an ordinary document:
 

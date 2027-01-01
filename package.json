@@ -79,6 +79,7 @@
   "files": [
     "web",
     "!web/thumb.png",
+    "!web/social.jpg",
     "server.js",
     "types",
     "core",

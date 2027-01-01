@@ -37,7 +37,8 @@ for (const [name, color] of [['light', '#d3160c'], ['dark', '#ff3527']]) {
   await p.locator('h1').screenshot({ path: new URL(`logo-${name}.png`, here).pathname, omitBackground: true });
 }
 await p.setViewportSize({ width: 1280, height: 640 });
-await p.setContent(`${fonts}<body style="margin:0;background:#d5180f;color:#fff;font-family:'Hanken Grotesk';box-sizing:border-box;padding:64px 76px;height:640px;position:relative"><h1 style="font:600 262px/.8 'Grenze Gotisch';margin:0;letter-spacing:-.015em;white-space:nowrap">Blood Docs</h1><p style="font-size:44px;line-height:1.2;font-weight:700;letter-spacing:-.02em;margin:58px 0 0">A Google Docs in Blood.<br>People and AI write on the same page.</p><p style="position:absolute;left:76px;bottom:52px;font-size:27px;font-weight:500;margin:0">All of War and Peace bold: Blood Docs ${time(novel.blooddocs.bold)}, Tiptap ${time(novel.tiptap.bold)}</p>`);
+const game = fs.readFileSync(new URL('play.jpg', here)).toString('base64');
+await p.setContent(`${fonts}<body style="margin:0;background:#d5180f;color:#fff;font-family:'Hanken Grotesk';height:640px;overflow:hidden"><div style="height:184px;display:flex;align-items:center;justify-content:space-between;padding:0 52px"><h1 style="font:600 136px/.8 'Grenze Gotisch';margin:0 0 10px;letter-spacing:-.015em;white-space:nowrap">Blood Docs</h1><p style="font-size:34px;line-height:1.22;font-weight:700;letter-spacing:-.02em;margin:0;text-align:right">The text editor written in Blood.<br>You can play War and Peace in it.</p></div><div style="height:456px;background:url(data:image/jpeg;base64,${game}) 50% 0/1280px auto"></div>`);
 await p.evaluate(() => document.fonts.ready);
-await p.screenshot({ path: new URL('social.png', here).pathname });
+await p.screenshot({ path: new URL('../../web/social.jpg', here).pathname, type: 'jpeg', quality: 92, scale: 'css' });
 await b.close();
