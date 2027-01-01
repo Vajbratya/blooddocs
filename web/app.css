@@ -790,7 +790,7 @@ footer #saved {
   clip-path: inset(-0.5px -100vmax);
 }
 .guide .rb-heading1.rb-top {
-  font-size: clamp(84px, 17vw, 236px);
+  font-size: clamp(72px, 13.6vw, 180px);
   line-height: 0.8;
   letter-spacing: -0.01em;
   padding: 26px 0 40px;
@@ -828,7 +828,7 @@ footer #saved {
     padding-top: 40px;
   }
   .guide .rb-heading1.rb-top {
-    font-size: 27vw;
+    font-size: 20.5vw;
     padding: 14px 0 26px;
   }
   .docs .rb-heading1.rb-top {
