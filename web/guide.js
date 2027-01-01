@@ -4,9 +4,9 @@ export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
 export const guide = `# Blood Docs
 
-War and Peace doesn't fit in Google Docs. It fits here. A Google Docs-style editor for people and AI, written in [Blood](https://blood-lang.org), with an engine of 247 KB.
+War and Peace doesn't fit in Google Docs. Here it fits, and you can play it. A Google Docs-style editor, written in [Blood](https://blood-lang.org), with a 260 KB engine.
 
-[GitHub](https://github.com/Vajbratya/blooddocs) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
+[Play War and Peace](#play)<br>[GitHub](https://github.com/Vajbratya/blooddocs) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
 ## Try it
 
@@ -18,6 +18,7 @@ This page is the editor. Several people and several models can write in it at th
 - [ ] Open **Versions** and drag through every edit
 - [ ] Open **Branch**, change both sides and merge
 - [ ] Open **War and Peace** and type in the middle of 562,490 words
+- [ ] [Play the war part](#play), and hold \`Ctrl Z\` when you fall
 
 ## AI
 

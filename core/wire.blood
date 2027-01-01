@@ -27,7 +27,7 @@ const MANY: u64 = 4_000_000
 
 pub fn fits(kind: u8, key: u8, val: u32) -> bool {
     if kind == K_VIS { return val < 4 }
-    if kind == K_MARK { return key < 12 && (key == 5 || val < 32) }
+    if kind == K_MARK { return key < 13 && (key == 5 || key == 12 || val < 32) }
     if key == 0 { val < 16 } else if key == 1 { val < 9 } else if key == 2 { val < 256 } else if key == 4 { val < 4 } else if key == A_LOCK { val < 2 } else { key == 3 || key == 5 }
 }
 
@@ -89,7 +89,7 @@ pub fn add_str(mut d: Doc, b: [u8]) -> u32 {
     n.to_u32()
 }
 
-fn texty(o: Op) -> bool { o.kind == K_MARK && o.key == 5 || o.kind == K_SET && (o.key == 3 || o.key == 5) }
+fn texty(o: Op) -> bool { o.kind == K_MARK && (o.key == 5 || o.key == 12) || o.kind == K_SET && (o.key == 3 || o.key == 5) }
 
 fn put_ranges(mut d: Doc, a: u32, n: u32) {
     for i in a..a + n {

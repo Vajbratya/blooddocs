@@ -22,7 +22,7 @@ fn style_with(mut d: Doc, st: u32, key: u32, w: u32, val: u32) -> u32 {
     s.op[key] = w
     s.val[key] = val
     let clean = true
-    for k in 0..12 { if s.op[k] != 0 { clean = false } }
+    for k in 0..13 { if s.op[k] != 0 { clean = false } }
     if clean { return 0 }
     d.styles.push(s)
     d.smap.push(0)
@@ -255,7 +255,7 @@ fn apply_mark(mut d: Doc, o: u32) {
             }
             i += 1
         }
-        if hit { d.blks[b].ver += 1 }
+        if hit { if op.key.to_u32() == M_PAINT { d.blks[b].pv += 1 } else { d.blks[b].ver += 1 } }
         if done { break }
         if !step(mut c, d) { break }
         b = c.blk(d)
@@ -415,7 +415,7 @@ fn run_vis(mut d: Doc, o: u32) {
 
 /// Marks the characters from slot `s` to slot `e`, both included.
 fn put_mark(mut d: Doc, s: u32, e: u32, key: u32, val: u32) {
-    if !fits(K_MARK, key.to_u8(), val) || key == M_LINK && val.to_u64() >= d.strs.len() { return }
+    if !fits(K_MARK, key.to_u8(), val) || (key == M_LINK || key == M_PAINT) && val.to_u64() >= d.strs.len() { return }
     let x = local(mut d, K_MARK, key, 0)
     let b = e
     let c: u32 = 1

@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+### Added
+
+- `editor.paint` gives each letter of a range its own color, as one edit. 18,000 letters take 1.6 ms, so it works on every frame. `doc.painted` and `doc.paintData` read it back.
+- War and Peace, the war part: a first-person shooter whose screen is the text of the novel. Undo takes the game back in time, and its numbers and its map can be edited while you play.
+
+### Changed
 
 - Rubric is now Blood Docs. The package is `blooddocs`, the files are `blooddocs.js` and `blooddocs.css`, the class is `.blooddocs` and the element is `<blood-docs>`.
-- The engine is built with Blood 0.0.29 and is 247 KB, 6 KB smaller.
+- The engine is built with Blood 0.0.29 and is 260 KB, 7 KB more for painting.
 - Diagrams use the colors and the font of the page, in both themes.
 - Reading a Word file outside a browser says that it needs one.
 

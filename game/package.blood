@@ -1,0 +1,1 @@
+Package { name: "war", ffi: Ffi { symbols: ["w_*"] } }

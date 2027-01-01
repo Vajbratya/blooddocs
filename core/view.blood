@@ -79,7 +79,7 @@ fn ordinal(d: Doc, b: u32) -> u32 {
     n
 }
 
-/// Fills `out` with the first row, the count, then (block, version, shape, number, row) for each
+/// Fills `out` with the first row, the count, then (block, version, shape, number, row, paint) for each
 /// block between heights `y0` and `y1` that is not folded away.
 pub fn window(d: Doc, y0: f64, y1: f64, mut out: [u32]) -> u32 {
     let c = at_height(d, if y0 > 0.0 { y0 } else { 0.0 })
@@ -91,7 +91,7 @@ pub fn window(d: Doc, y0: f64, y1: f64, mut out: [u32]) -> u32 {
     let pt = peek(d, c, false)
     let num: u32 = 0
     let nind: u32 = 99
-    while k + 5 <= out.len() {
+    while k + 6 <= out.len() {
         let b = c.blk(d)
         if d.blks[b].fold {
             if !step(mut c, d) { break }
@@ -114,7 +114,8 @@ pub fn window(d: Doc, y0: f64, y1: f64, mut out: [u32]) -> u32 {
         out[k + 2] = t | pt << 8 | nt << 16 | ind << 24
         out[k + 3] = num
         out[k + 4] = row
-        k += 5
+        out[k + 5] = d.blks[b].pv
+        k += 6
         n += 1
         row += 1
         y += d.blks[b].h.to_f64()

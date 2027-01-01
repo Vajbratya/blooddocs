@@ -1065,3 +1065,149 @@ footer #saved {
 #model .go {
   height: 40px;
 }
+
+/* the war part: a page whose letters are the screen of a game */
+#desk:has(> #main.war) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#desk:has(> #main.war) #toc {
+  display: none;
+}
+#main.war {
+  color-scheme: light;
+  background: #fff;
+  overscroll-behavior: contain;
+}
+#main.war .rb-page {
+  max-width: none;
+  padding: 0 0 16vh;
+}
+.war-px.rb {
+  padding: 0;
+  height: var(--war);
+  overflow: hidden;
+  color: #17120fdd;
+  font: 500 var(--war) / 1 var(--text);
+  white-space: nowrap;
+  text-align-last: justify;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  font-kerning: none;
+  text-rendering: optimizeSpeed;
+}
+.war-hud.rb {
+  padding: 14px 24px 0;
+  font: 700 clamp(21px, 2.6vw, 34px) / 1.2 var(--text);
+  font-variant-numeric: tabular-nums;
+  word-spacing: 0.12em;
+}
+.war-hint.rb {
+  padding: 2px 24px 20px;
+  color: var(--dim);
+}
+.war-map.rb {
+  padding: 8px 24px 26px;
+  font:
+    400 clamp(13px, 1.6vw, 21px) / 1 'Hanken Grotesk',
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.war-text.rb {
+  max-width: 748px;
+  padding: 6px 24px;
+}
+.war-go {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: calc((100% - 128px) / 2);
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: min(92%, 520px);
+  padding: 20px 30px 20px;
+  border-radius: 8px;
+  background: #d5180f;
+  color: #fff;
+  text-align: center;
+}
+.war-go b {
+  font: 600 clamp(38px, 5vw, 58px) / 1 var(--title);
+}
+.war-go span {
+  font-weight: 500;
+}
+.war-go:hover {
+  background: #bd130b;
+}
+.war-pad {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px 14px;
+  pointer-events: none;
+}
+.war-pad button {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  width: 104px;
+  height: 64px;
+  border-radius: 32px;
+  font-weight: 700;
+  font-size: 18px;
+  background: #d5180f;
+  color: #fff;
+}
+.war-pad .war-back {
+  background: #17120f;
+}
+.war-pad button:active {
+  transform: scale(0.95);
+}
+#main.war #grip {
+  display: none;
+}
+.war-go.war-low,
+.war-go.war-low:hover {
+  background: #17120f;
+}
+#desk:has(> #main.war) ~ footer #count {
+  display: none;
+}
+#speed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #desk:has(> #main.war) ~ footer #speed:not(:empty) ~ #by {
+    display: none;
+  }
+}
+.guide .rb-lead a[href$='#play'] {
+  display: inline-block;
+  padding: 0.34em 0.9em 0.4em;
+  margin: 0.2em 0 0.7em;
+  border-radius: 6px;
+  background: #fff;
+  color: #d5180f;
+  text-decoration: none;
+  cursor: pointer;
+}
+.guide .rb-lead a[href$='#play']:hover {
+  background: #17120f;
+  color: #fff;
+}
+#act-play {
+  color: var(--red);
+}

@@ -53,6 +53,7 @@ const EPOCH = 1.76e12;
 const utf16 = new TextDecoder('utf-16le');
 const utf8 = new TextDecoder();
 const enc8 = new TextEncoder();
+const NOTHING = new Uint8Array(0);
 
 let compiled;
 /** Fetches and compiles the engine once per page. */
@@ -354,6 +355,39 @@ export class Doc {
     }
     return out;
   }
+  /** Gives each letter from block `id` on a color, as one edit. `cells` holds pairs: a number of
+   *  letters, and 0 for no color or 1 + a place in `palette`, whose colors are `0xrrggbb`. `data` is
+   *  a few bytes to keep with the picture. Returns how many letters were painted. */
+  paint(id, palette, cells, { offset = 0, data = NOTHING } = {}) {
+    const n = cells.length >> 1;
+    const size = palette.length * 4 + n * 4 + data.length;
+    if (!(size <= this.nPen)) {
+      if (this.pPen) this.e.blood_free(this.pPen, this.nPen);
+      this.nPen = size * 2 + 1024;
+      this.pPen = this.alloc(this.nPen);
+    }
+    const u = new Uint32Array(this.e.memory.buffer, this.pPen, palette.length + n);
+    u.set(palette);
+    for (let i = 0, k = palette.length; i < n; i++) u[k + i] = (cells[i * 2] << 8) | cells[i * 2 + 1];
+    const pc = this.pPen + palette.length * 4;
+    const pd = pc + n * 4;
+    new Uint8Array(this.e.memory.buffer, pd, data.length).set(data);
+    return this.e.r_paint(this.h, id, offset, this.pPen, palette.length, pc, n, pd, data.length);
+  }
+  /** The colors of the letters of a block, as pairs of a number of letters and `0x1rrggbb`, or 0 for
+   *  none. `null` when the block has no color. */
+  painted(id) {
+    for (;;) {
+      const k = this.e.r_painted(this.h, id, this.pOut, this.nOut);
+      if (!k) return null;
+      if (k <= this.nOut) return this.out.slice(0, k);
+      this.room(k * 2);
+    }
+  }
+  /** The bytes that were kept with the picture a block begins with. */
+  paintData(id) {
+    return this.take(this.e.r_paint_note(this.h, id));
+  }
   string(id) {
     return id ? utf8.decode(this.take(this.e.r_str(this.h, id))) : '';
   }
@@ -365,7 +399,7 @@ export class Doc {
   window(y0, y1) {
     this.e.r_window(this.h, y0, y1, this.pOut, this.nOut);
     const o = this.out;
-    return o.slice(0, 2 + o[1] * 5);
+    return o.slice(0, 2 + o[1] * 6);
   }
   top(id) {
     return this.e.r_top(this.h, id);
@@ -1600,6 +1634,7 @@ export class Editor {
     for (const v of this.views.values()) this.unpaint(v);
     this.root.remove();
     this.overlay.remove();
+    this.ground?.remove();
     this.doc.e.r_free(this.doc.h);
   }
 
@@ -1676,6 +1711,27 @@ export class Editor {
       }
     }
     doc.select(s.anchor, s.anchorOffset, s.focus, s.focusOffset);
+  }
+  /** Gives each letter from block `id` on a color and draws it, quickly enough to do on every frame. One
+   *  call is one edit: it can be undone, it has a place in the versions, and it syncs. See `Doc.paint`. */
+  paint(id, palette, cells, o) {
+    if (this.gone || this.past != null) return 0;
+    this.doc.tick();
+    const n = this.doc.paint(id, palette, cells, o);
+    this.st = null;
+    this.draw();
+    if (this.listeners.ops) {
+      const v = this.state.versions;
+      if (v > this.sent) this.emit('ops', this.doc.since(this.sent, true));
+      this.sent = v;
+    }
+    this.resting ??= setTimeout(() => {
+      this.resting = null;
+      if (this.gone) return;
+      this.emit('change', this);
+      this.keep();
+    }, 300);
+    return n;
   }
   /** In a table cell, a caret never stands before the mark that makes its line a list item. */
   snap() {
@@ -1805,6 +1861,8 @@ export class Editor {
 
   /** Tells the engine how wide the page is and roughly how tall each kind of block will be. */
   fit(force) {
+    // Letters may have moved, with another font for example, and painted colors have to follow.
+    if (force) this.fonts = (this.fonts ?? 0) + 1;
     const cs = getComputedStyle(this.root);
     const w = this.root.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     if ((!force && Math.abs(w - (this.width ?? 0)) < 1) || w <= 0) return;
@@ -1879,8 +1937,8 @@ export class Editor {
     const over = this.over ?? OVER;
     const w = doc.window(st - top - over, st - top + vh + over);
     const list = [];
-    for (let i = 0, k = 2; i < w[1]; i++, k += 5)
-      list.push({ id: w[k], row: w[k + 4], ver: w[k + 1], shape: w[k + 2], num: w[k + 3] });
+    for (let i = 0, k = 2; i < w[1]; i++, k += 6)
+      list.push({ id: w[k], row: w[k + 4], ver: w[k + 1], shape: w[k + 2], num: w[k + 3], pv: w[k + 5] });
     // Both ends of the selection stay on the page however far away they are, so the browser's own
     // selection spans everything in between.
     const s = this.state;
@@ -1893,8 +1951,8 @@ export class Editor {
       const row = doc.row(id);
       const y = doc.top(id);
       const p = doc.window(y + 0.01, y + 0.02);
-      const j = p[2] === id ? 2 : 7;
-      if (p[j] === id) list.push({ id, row, ver: p[j + 1], shape: p[j + 2], num: p[j + 3] });
+      const j = p[2] === id ? 2 : 8;
+      if (p[j] === id) list.push({ id, row, ver: p[j + 1], shape: p[j + 2], num: p[j + 3], pv: p[j + 5] });
     }
     if (list.length > w[1]) list.sort((a, b) => a.row - b.row);
 
@@ -1912,6 +1970,12 @@ export class Editor {
       }
       if (v.ver !== x.ver || v.shape !== x.shape || v.num !== x.num || v.cov !== x.cov || v.who !== this.showAuthors)
         this.render(v, x);
+      if (v.pv !== x.pv || v.pver !== x.ver) {
+        v.pv = x.pv;
+        v.pver = x.ver;
+        v.tint = x.pv || this.tinted ? doc.painted(x.id) : null;
+        if (v.tint) this.tinted = true;
+      }
       if (last === null || x.row !== last.row + 1) {
         const y = doc.top(x.id);
         want.push(this.size(this.gap(g++), y - edge));
@@ -1944,6 +2008,8 @@ export class Editor {
         views.delete(id);
       }
     this.shown = shown;
+    this.emit('blocks', shown);
+    if (this.tinted) this.wash();
     this.opening(shown);
     this.stretch(shown);
     if (hold && views.has(hold.id)) {
@@ -2452,6 +2518,112 @@ export class Editor {
 
   // ── colours that need no extra elements
 
+  /** Where the letters of a block are, line by line: `{ y, h, from, x }`, with the left edge of each
+   *  letter and the right edge of the last one in `x`. */
+  measure(v) {
+    const box = v.body.getBoundingClientRect();
+    const lines = [];
+    const r = document.createRange();
+    let line = null;
+    for (const l of v.leaves) {
+      if (!l.len || l.atom) continue;
+      const n = l.n;
+      for (let i = 0; i < l.len; i++) {
+        r.setStart(n, i);
+        r.setEnd(n, i + 1);
+        const q = r.getClientRects();
+        const c = q[q.length - 1];
+        if (!c) continue;
+        if (!line || c.top > line.top + line.h * 0.6) {
+          line = { top: c.top, y: c.top - box.top, h: c.height, from: l.o + i, x: [] };
+          lines.push(line);
+        }
+        // Letters that share a shape have the same place, and a gap between two words belongs to the first.
+        line.x[l.o + i - line.from] = c.left - box.left;
+        line.x[l.o + i - line.from + 1] = c.right - box.left;
+      }
+    }
+    return lines;
+  }
+  /** Draws painted colors on a canvas behind the page. The letters are never touched, so a new picture
+   *  costs no layout and no new text, however many letters it has. */
+  wash() {
+    const list = this.shown.filter((v) => v.tint);
+    let c = this.ground;
+    if (!list.length) {
+      c?.remove();
+      this.ground = null;
+      return;
+    }
+    if (!c) {
+      c = this.ground = document.createElement('canvas');
+      c.className = 'rb-under';
+      c.setAttribute('aria-hidden', 'true');
+      this.scroller.prepend(c);
+    }
+    // Reads come first, so that the browser does one layout for all of them.
+    let y0 = Infinity;
+    let y1 = 0;
+    for (const v of list) {
+      const { el, body } = v;
+      v.up = el.offsetTop;
+      v.tallness = el.offsetHeight;
+      const at = `${this.width} ${v.tallness} ${this.fonts ?? 0} ${v.text}`;
+      if (v.at !== at) {
+        v.at = at;
+        v.lines = this.measure(v);
+        const a = el.getBoundingClientRect();
+        const b = body.getBoundingClientRect();
+        v.in = [b.left - a.left + el.offsetLeft, b.top - a.top];
+      }
+      y0 = Math.min(y0, v.up);
+      y1 = Math.max(y1, v.up + v.tallness);
+    }
+    const w = this.scroller.clientWidth;
+    const h = Math.min(y1 - y0, 6000);
+    const k = Math.min(devicePixelRatio || 1, 2);
+    if (c.w !== w || c.h !== h || c.k !== k || c.y !== y0) {
+      Object.assign(c, { w, h, k, y: y0, width: Math.round(w * k), height: Math.round(h * k) });
+      c.style.cssText = `top:${y0}px;width:${w}px;height:${h}px`;
+      c.g = c.getContext('2d');
+    }
+    const g = c.g;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, w, h);
+    let last = 0;
+    for (const v of list) {
+      const t = v.tint;
+      const left = v.in[0];
+      const top = v.up - y0 + v.in[1];
+      const floor = v.up - y0 + v.tallness;
+      let i = 0;
+      let end = t[0];
+      for (let n = 0; n < v.lines.length; n++) {
+        const { from, x, y, h } = v.lines[n];
+        const a = v.lines[n - 1];
+        const b = v.lines[n + 1];
+        // Lines meet halfway, so that a picture has no gaps in it.
+        const t0 = Math.round(Math.max(v.up - y0, top + (a ? (a.y + a.h + y) / 2 : y)) * k) / k;
+        const t1 = Math.round(Math.min(floor, top + (b ? (b.y + y + h) / 2 : y + h)) * k) / k;
+        const stop = from + x.length - 1;
+        let p = from;
+        while (p < stop && i < t.length) {
+          if (p >= end) {
+            i += 2;
+            end += t[i];
+            continue;
+          }
+          const e = Math.min(end, stop);
+          const ink = t[i + 1];
+          if (ink) {
+            if (ink !== last) g.fillStyle = '#' + ((last = ink) & 0xffffff).toString(16).padStart(6, '0');
+            g.fillRect(left + x[p - from], t0, x[e - from] - x[p - from], t1 - t0);
+          }
+          p = e;
+        }
+      }
+    }
+  }
   unpaint(v) {
     for (const [h, r] of v.paint ?? []) h.delete(r);
     v.paint = null;

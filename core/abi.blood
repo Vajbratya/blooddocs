@@ -571,3 +571,19 @@ pub fn r_find_pin(h: u64, gid: u32, lam: u32, mut out: [u32]) -> u32 {
         0
     } ?? 0
 }
+
+@export("r_paint")
+pub fn r_paint(h: u64, b: u32, o: u32, pal: [u32], cells: [u32], note: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Doc, u32>(h) { d => paint(mut d, b, o, pal, cells, note) } ?? 0
+}
+
+@export("r_painted")
+pub fn r_painted(h: u64, b: u32, mut out: [u32]) -> u32 {
+    let .Some(d) = std.hot.try_box_take<Doc>(h) else { return 0 }
+    let r = if b.to_u64() < d.blks.len() { painted(d, b, mut out) } else { 0 }
+    let _ = std.hot.try_box_put(h, move d)
+    r
+}
+
+@export("r_paint_note")
+pub fn r_paint_note(h: u64, b: u32) -> u32 { std.hot.try_with_box_mut<Doc, u32>(h) { d => paint_note(mut d, b) } ?? 0 }

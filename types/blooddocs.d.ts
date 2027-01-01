@@ -79,6 +79,13 @@ export interface Place {
 }
 export type Pin = [author: number, time: number, author: number, time: number];
 
+export interface PaintOptions {
+  /** The letter of the block to start from. */
+  offset?: number;
+  /** A few bytes to keep with the picture. Undo brings back the ones of the picture before. */
+  data?: Uint8Array;
+}
+
 /** A document without a page. Works in browsers, workers and Node. */
 export class Doc {
   constructor(engine: Engine, author?: number);
@@ -125,6 +132,13 @@ export class Doc {
   group(f: () => void): void;
   undo(): boolean;
   redo(): boolean;
+  /** Gives each letter from a block on a color, as one edit. `cells` are pairs: a number of letters, and
+   *  0 for none or 1 + a place in `palette` (`0xrrggbb`). Returns how many letters there were. */
+  paint(id: number, palette: ArrayLike<number>, cells: ArrayLike<number>, options?: PaintOptions): number;
+  /** The colors of a block's letters: pairs of a number of letters and `0x1rrggbb`, or 0 for none. */
+  painted(id: number): Uint32Array | null;
+  /** The bytes that were kept with the picture a block begins with. */
+  paintData(id: number): Uint8Array;
   /** Every match as block, offset, block, offset and so on. */
   find(text: string, exact?: boolean): Uint32Array;
   /** The headings as block, level. The changed blocks. Letters by author. */
@@ -227,6 +241,8 @@ export class Editor {
   on<K extends keyof Events>(name: K, f: (x: Events[K]) => void): () => void;
   exec(command: string, ...args: any[]): unknown;
   run(f: (doc: Doc) => void, options?: { reveal?: boolean; focus?: boolean }): void;
+  /** `Doc.paint`, drawn at once. Quick enough for every frame. */
+  paint(id: number, palette: ArrayLike<number>, cells: ArrayLike<number>, options?: PaintOptions): number;
   setContent(content: string | TiptapNode): void;
   /** With `changes`, suggestions come as `insertion` and `deletion` marks. */
   getJSON(options?: { changes?: boolean }): TiptapNode;

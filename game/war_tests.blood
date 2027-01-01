@@ -1,0 +1,61 @@
+namespace war
+
+fn field() -> War {
+    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
+    g.w = 12
+    g.h = 7
+    for y in 0i32..7i32 {
+        for x in 0i32..12i32 { g.wall.push(if x == 0 || y == 0 || x == 11 || y == 6 || x == 6 && y < 4 { 1u8 } else { 0u8 }) }
+    }
+    g.far = Vec.filled(84, 9999)
+    g.px = 2.5
+    g.py = 2.5
+    g
+}
+
+test "nobody walks through walls" {
+    let g = field()
+    for _ in 0i32..200i32 { let _ = g.step(0.05, 1.0, 0.0, 0.0, false) }
+    assert g.px < 6.0 && g.px > 5.5
+    assert !g.sees(2.5, 2.5, 8.5, 2.5)
+    assert g.sees(2.5, 4.5, 8.5, 4.5)
+}
+
+test "the page decides how many soldiers there are" {
+    let g = field()
+    g.muster(9)
+    assert g.alive() == 9
+    g.muster(3)
+    assert g.alive() == 3
+    g.muster(0)
+    assert g.alive() == 0
+    for _ in 0i32..20i32 { let _ = g.step(0.05, 0.0, 0.0, 0.0, false) }
+    assert g.calm > 0.9
+}
+
+test "a shot takes the one in front" {
+    let g = field()
+    g.men.push(Man { x: 4.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0 })
+    g.men.push(Man { x: 5.5, y: 2.5, st: WALK, tm: 0.0, step: 0.0, wait: 9.0 })
+    assert g.step(0.001, 0.0, 0.0, 0.0, true) & KILLED != 0
+    assert g.men[0].st == FALL
+    assert g.men[1].st == WALK
+}
+
+test "every letter gets one color" {
+    let g = field()
+    g.rows = 40
+    for y in 0u32..41u32 { g.from.push(y * 50) }
+    for _ in 0i32..40i32 { for x in 0u32..50u32 { g.xs.push((x * 1310).to_u16()) } }
+    g.muster(5)
+    let out: Vec<u32> = Vec.filled(9000, 0)
+    let n = g.draw(mut out).to_u64()
+    let sum: u32 = 0
+    let i: u64 = 0
+    while i < n {
+        assert out[i + 1] <= 26
+        sum += out[i]
+        i += 2
+    }
+    assert sum == 2000
+}

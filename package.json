@@ -1,6 +1,6 @@
 {
   "name": "blooddocs",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "A Google Docs-style editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
   "type": "module",
   "license": "MIT",
@@ -81,7 +81,8 @@
     "!web/thumb.png",
     "server.js",
     "types",
-    "core"
+    "core",
+    "game"
   ],
   "dependencies": {
     "ws": "^8.18.0"
@@ -103,7 +104,7 @@
     "build": "./build.sh",
     "docs": "node docs/build.mjs",
     "test": "node test/run.mjs",
-    "test:engine": "cd core && blood test"
+    "test:engine": "cd core && blood test && cd ../game && blood test"
   },
   "repository": {
     "type": "git",

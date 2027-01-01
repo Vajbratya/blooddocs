@@ -48,7 +48,7 @@ export async function open(url, options = {}) {
   p.errs = [];
   p.on('pageerror', (e) => {
     p.errs.push(String(e));
-    console.log('PAGE ERROR', e.stack ?? String(e));
+    console.log('PAGE ERROR', e.stack || String(e));
   });
   p.on('console', (m) => {
     if (m.type() === 'error') console.log('ERROR', m.text().slice(0, 300));

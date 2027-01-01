@@ -32,7 +32,7 @@ await p.waitForTimeout(150);
 await p.click('.rb-heading1 + .rb-paragraph', { position: { x: 400, y: 55 } });
 await K('End');
 await W(' Hello there.', { delay: 15 });
-T('typed', (await md()).includes('247 KB. Hello there.'), (await md()).slice(0, 400));
+T('typed', (await md()).includes('260 KB engine. Hello there.'), (await md()).slice(0, 400));
 await K('Enter');
 await W('/');
 await p.waitForTimeout(80);
@@ -76,7 +76,7 @@ await p.locator('#when').evaluate((r) => {
 await p.waitForTimeout(100);
 T(
   'past',
-  (await md()).includes('247 KB. Hello') && !(await md()).includes('Hello there'),
+  (await md()).includes('260 KB engine. Hello') && !(await md()).includes('Hello there'),
   (await md()).slice(290, 420),
 );
 await shot('versions');

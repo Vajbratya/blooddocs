@@ -202,7 +202,7 @@ fn say_atom(mut d: Doc, id: u32, how: u32) {
     if formula { d.out8.push(0x24) } else if k == 0x6e { d.out8.push(if how >= 2 { 0x5d } else { 0x29 }) } else if k == 0x76 && how >= 2 { say(mut d, "}}") } else if k == 0x72 && how >= 2 { d.out8.push(0x7d) }
 }
 
-fn tag_open(mut d: Doc, v: [u32; 12]) {
+fn tag_open(mut d: Doc, v: [u32; 13]) {
     if v[5] != 0 && atom(d, v[5]) {
         say(mut d, "<span data-atom=\"")
         say_str(mut d, v[5], true)
@@ -250,7 +250,7 @@ fn tag_open(mut d: Doc, v: [u32; 12]) {
     if v[4] != 0 { say(mut d, "<code>") }
 }
 
-fn tag_close(mut d: Doc, v: [u32; 12]) {
+fn tag_close(mut d: Doc, v: [u32; 13]) {
     if v[5] != 0 && atom(d, v[5]) { return }
     if v[4] != 0 { say(mut d, "</code>") }
     if v[7] != 0 { say(mut d, if v[7] == 1 { "</sup>" } else { "</sub>" }) }
@@ -265,7 +265,7 @@ fn tag_close(mut d: Doc, v: [u32; 12]) {
     if v[8] != 0 && v[8] < 7 { say(mut d, "</span>") }
 }
 
-fn md_open(mut d: Doc, v: [u32; 12]) {
+fn md_open(mut d: Doc, v: [u32; 13]) {
     if v[5] != 0 && atom(d, v[5]) {
         say_atom(mut d, v[5], 2)
         return
@@ -277,7 +277,7 @@ fn md_open(mut d: Doc, v: [u32; 12]) {
     if v[6] != 0 { say(mut d, "==") }
 }
 
-fn md_close(mut d: Doc, v: [u32; 12]) {
+fn md_close(mut d: Doc, v: [u32; 13]) {
     if v[5] != 0 && atom(d, v[5]) { return }
     if v[6] != 0 { say(mut d, "==") }
     if v[3] != 0 { say(mut d, "~~") }
@@ -345,7 +345,7 @@ fn inline(mut d: Doc, b: u32, from: u32, to: u32, how: u32) {
     if from >= to { return }
     let o: u32 = 0
     let on = false
-    let cur: [u32; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let cur: [u32; 13] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let code = kind_of(d, b) == T_CODE
     let row = kind_of(d, b) == T_ROW
     for i in 0..d.blks[b].runs.len() {
@@ -356,6 +356,7 @@ fn inline(mut d: Doc, b: u32, from: u32, to: u32, how: u32) {
             let x = r.slot + (if from > o { from - o } else { 0 })
             let y = r.slot + (if to < e { to - o } else { r.len })
             let v = d.styles[r.st].val
+            v[M_PAINT] = 0
             if how != 0 && !code && v[5] != 0 && atom(d, v[5]) {
                 if on { if how == 1 { tag_close(mut d, cur) } else { md_close(mut d, cur) } }
                 on = false

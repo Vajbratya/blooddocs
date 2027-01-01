@@ -1,0 +1,232 @@
+/// A color for each letter, for whole pages at a time.
+///
+/// A picture is one mark over every letter it covers. Its value is a string: the author and the time
+/// of the first letter, a palette, and then how many letters take which color. Letters are found by
+/// when they were written, not by where they are, so the colors stay with their letters in every
+/// copy, and so that a page of 20,000 letters can be painted 60 times a second with one op each time.
+namespace blooddocs
+
+/// A stretch of letters with consecutive times, while it is being collected.
+struct Band {
+    on: bool = false
+    cl: u32 = 0
+    lam: u32 = 0
+    next: u32 = 0
+    first: u32 = 0
+    last: u32 = 0
+    len: u32 = 0
+    ink: u32 = 0
+    cells: Vec<u8>
+}
+
+fn Band.add(mut s: Band, n: u32, ink: u32) {
+    if n == 0 { return }
+    if ink == s.ink {
+        s.len += n
+        return
+    }
+    s.cut()
+    s.len = n
+    s.ink = ink
+}
+
+fn Band.cut(mut s: Band) {
+    if s.len == 0 { return }
+    put(mut s.cells, s.len)
+    s.cells.push(s.ink.to_u8())
+    s.len = 0
+}
+
+/// How far apart in time two letters of one stretch can be.
+const REACH: u32 = 4096
+
+fn shut_band(mut d: Doc, mut s: Band, pal: [u32], note: [u8], mut todo: Vec<u32>) {
+    if !s.on { return }
+    s.on = false
+    s.cut()
+    let v: Vec<u8> = []
+    put(mut v, d.clients[s.cl].gid)
+    put(mut v, s.lam)
+    put(mut v, pal.len().to_u32())
+    for i in 0..pal.len() {
+        v.push((pal[i] >> 16 & 255).to_u8())
+        v.push((pal[i] >> 8 & 255).to_u8())
+        v.push((pal[i] & 255).to_u8())
+    }
+    let n = if todo.len() == 0 { note.len() } else { 0 }
+    put(mut v, n.to_u32())
+    for i in 0..n { v.push(note[i]) }
+    for i in 0..s.cells.len() {
+        let c = s.cells[i]
+        v.push(c)
+    }
+    s.cells.clear()
+    todo.push(s.first)
+    todo.push(s.last)
+    todo.push(add_str(mut d, v))
+}
+
+/// Paints the letters from offset `o0` of block `b0` on. Each of `cells` is a number of letters and,
+/// in its low 8 bits, their color: 0 for none, or 1 + its place in `pal`. `note` is kept with the
+/// picture for whoever painted it. Returns how many letters got their color.
+pub fn paint(mut d: Doc, b0: u32, o0: u32, pal: [u32], cells: [u32], note: [u8]) -> u32 {
+    if pal.len() > 255 || b0.to_u64() >= d.blks.len() || !d.blks[b0].up { return 0 }
+    tx(mut d, 0)
+    let s = Band { cells: [] }
+    let todo: Vec<u32> = []
+    let k: u64 = 0
+    let left: u32 = if cells.len() > 0 { cells[0] >> 8 } else { 0 }
+    let skip = o0
+    let total: u32 = 0
+    let c = cur_at(d, b0)
+    while k < cells.len() {
+        let b = c.blk(d)
+        let no = shut(d, b)
+        for i in 0..d.blks[b].runs.len() {
+            let r = d.blks[b].runs[i]
+            if !r.shown() { continue }
+            let at: u32 = 0
+            if skip > 0 {
+                at = if skip < r.len { skip } else { r.len }
+                skip -= at
+            }
+            while at < r.len && k < cells.len() {
+                if left == 0 {
+                    k += 1
+                    if k < cells.len() { left = cells[k] >> 8 }
+                    continue
+                }
+                let n = if left < r.len - at { left } else { r.len - at }
+                let ink = cells[k] & 255
+                if ink.to_u64() > pal.len() { ink = 0 }
+                let lam = r.lam + at
+                if !no {
+                    if s.on && (r.cl != s.cl || lam < s.next || lam - s.next > REACH) { shut_band(mut d, mut s, pal, note, mut todo) }
+                    if !s.on {
+                        s.on = true
+                        s.cl = r.cl
+                        s.lam = lam
+                        s.next = lam
+                        s.first = r.slot + at
+                        s.len = 0
+                        s.ink = 0
+                    }
+                    s.add(lam - s.next, 0)
+                    s.add(n, ink)
+                    s.next = lam + n
+                    s.last = r.slot + at + n - 1
+                }
+                total += n
+                at += n
+                left -= n
+            }
+        }
+        if !step(mut c, d) { break }
+    }
+    shut_band(mut d, mut s, pal, note, mut todo)
+    let i: u64 = 0
+    while i < todo.len() {
+        let id = todo[i + 2]
+        // The same picture again is not an edit.
+        if d.styles[run_at(d, todo[i]).st].val[M_PAINT] != id || d.styles[run_at(d, todo[i + 1]).st].val[M_PAINT] != id {
+            put_mark(mut d, todo[i], todo[i + 1], M_PAINT, id)
+        }
+        i += 3
+    }
+    done(mut d)
+    total
+}
+
+/// The colors of the letters of block `b`, as pairs of a number of letters and their color. A color
+/// is `0x1rrggbb`, and 0 is none. Returns how many numbers there are, which can be more than fit.
+pub fn painted(d: Doc, b: u32, mut out: [u32]) -> u32 {
+    let k: u64 = 0
+    let last = NONE
+    let have = false
+    for i in 0..d.blks[b].runs.len() {
+        let r = d.blks[b].runs[i]
+        if !r.shown() { continue }
+        let id = d.styles[r.st].val[M_PAINT]
+        let p = r.lam
+        let e = r.lam + r.len
+        if id != 0 {
+            let s = d.strs[id]
+            let t = d.strb[s.at.to_u64()..s.at.to_u64() + s.len.to_u64()]
+            let q = Rd {}
+            let gid = get(mut q, t)
+            let lam = get(mut q, t)
+            let pal = get(mut q, t).to_u64()
+            let pa = q.at
+            q.at += pal * 3
+            let note = get(mut q, t).to_u64()
+            q.at += note
+            // What a stranger sent can be anything, so every step checks where it is.
+            while !q.bad && gid == d.clients[r.cl].gid && lam <= p && p < e && q.at < t.len() {
+                let n = get(mut q, t)
+                if q.bad || q.at >= t.len() || n > LATE { break }
+                let ink = t[q.at].to_u64()
+                q.at += 1
+                lam += n
+                if lam <= p { continue }
+                let n2 = (if lam < e { lam } else { e }) - p
+                let rgb: u32 = 0
+                if ink > 0 && ink <= pal && pa + ink * 3 <= t.len() {
+                    let a = pa + (ink - 1) * 3
+                    rgb = 0x100_0000 | t[a].to_u32() << 16 | t[a + 1].to_u32() << 8 | t[a + 2].to_u32()
+                    have = true
+                }
+                if rgb == last {
+                    if k <= out.len() { out[k - 2] += n2 }
+                } else {
+                    if k + 2 <= out.len() {
+                        out[k] = n2
+                        out[k + 1] = rgb
+                    }
+                    k += 2
+                    last = rgb
+                }
+                p += n2
+            }
+        }
+        if p < e {
+            if last == 0 {
+                if k <= out.len() { out[k - 2] += e - p }
+            } else {
+                if k + 2 <= out.len() {
+                    out[k] = e - p
+                    out[k + 1] = 0
+                }
+                k += 2
+                last = 0
+            }
+        }
+    }
+    if have { k.to_u32() } else { 0 }
+}
+
+/// Puts what was kept with the picture that block `b` begins with in `d.out8`.
+pub fn paint_note(mut d: Doc, b: u32) -> u32 {
+    d.out8.clear()
+    if b.to_u64() >= d.blks.len() || d.blks[b].runs.len() == 0 { return 0 }
+    let id = d.styles[d.blks[b].runs[0].st].val[M_PAINT]
+    if id == 0 { return 0 }
+    let s = d.strs[id]
+    let from: u64 = 0
+    let n: u64 = 0
+    {
+        let t = d.strb[s.at.to_u64()..s.at.to_u64() + s.len.to_u64()]
+        let q = Rd {}
+        let _ = get(mut q, t)
+        let _ = get(mut q, t)
+        let pal = get(mut q, t).to_u64()
+        q.at += pal * 3
+        n = get(mut q, t).to_u64()
+        if q.bad || q.at + n > t.len() { return 0 }
+        from = q.at
+    }
+    for i in from..from + n {
+        let c = d.strb[s.at.to_u64() + i]
+        d.out8.push(c)
+    }
+    n.to_u32()
+}

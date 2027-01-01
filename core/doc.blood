@@ -48,6 +48,8 @@ pub fn ix(k: u32) -> u32 { if k == A_LOCK { 5 } else { k } }
 
 pub const M_CODE: u32 = 4
 pub const M_LINK: u32 = 5
+/// A color for each letter. Its value is a string that `paint` wrote.
+pub const M_PAINT: u32 = 12
 
 /// A stretch of consecutive slots from one author that share every property.
 @derive(Copy, Default, Eq)
@@ -80,6 +82,8 @@ pub struct Blk {
     nl: u32 = 0
     chunk: u32 = 0
     ver: u32 = 1
+    /// Counts changes of color alone, which leave the text on the screen as it is.
+    pv: u32 = 0
     h: f32 = 0.0
     measured: bool = false
     up: bool = true
@@ -98,7 +102,7 @@ pub struct Chunk {
 
 /// For each mark, the op that decided it and the value it gave.
 @derive(Copy, Default)
-pub struct Style { op: [u32; 12], val: [u32; 12] }
+pub struct Style { op: [u32; 13], val: [u32; 13] }
 
 @derive(Copy, Default)
 pub struct Op {
@@ -183,7 +187,7 @@ pub struct Doc {
     fb: u32 = 0
     fo: u32 = 0
     want: bool = false
-    wantv: [u32; 12]
+    wantv: [u32; 13]
     tq: Vec<u32>
     rv: Vec<u32>
     kill: bool = false
@@ -232,7 +236,7 @@ pub fn Doc.create(gid: u32) -> Doc {
         strb: []
         undo: []
         redo: []
-        wantv: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        wantv: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         tq: []
         rv: []
         met: Vec.filled(16, Metric { cw: 8.0, lh: 28.0, pad: 8.0, inset: 0.0 })

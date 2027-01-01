@@ -57,6 +57,7 @@ const paths = {
   table: 'M3 4h14v12H3zM3 8h14M9 8v8',
   image: 'M3 4h14v12H3zm0 9 4-4 4 4 2-2 4 4M13 7.500h.01',
   rule: 'M3 10h14',
+  play: 'M6 4l10 6-10 6z',
   text: 'M4 5h12M10 5v11',
   h1: 'M3 5v10M9 5v10M3 10h6M13 8l2-1.500V15',
   h2: 'M3 5v10M9 5v10M3 10h6m3-1.500c0-2.500 4-2.500 4 0 0 2-4 3.500-4 6.500h4',
@@ -340,6 +341,8 @@ const built = (md) => {
 const guideBytes = built(guide);
 const GUIDE = 'guide-' + [...guide].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
 const BOOK = 'war-and-peace';
+const PLAY = 'play';
+let game = null;
 let DOCS = 'docs';
 let docsBytes;
 let bookBytes;
@@ -496,10 +499,10 @@ const open = async (id, content) => {
     doc.apply(bookBytes);
     toast(`Opened 562,000 words in ${ms(performance.now() - t)}`);
     cls = 'book';
-  }
+  } else if (id === PLAY) cls = 'war';
   const base = doc.have();
   baseV = doc.state().versions;
-  const kept = keeper.saved(id);
+  const kept = id !== PLAY && keeper.saved(id);
   if (kept)
     try {
       doc.apply(kept);
@@ -507,6 +510,23 @@ const open = async (id, content) => {
   ed = act = make($('#main'), doc, cls);
   if (typeof content === 'function') content(ed);
   else if (content) ed.setContent(content);
+  if (id === PLAY) {
+    // The game is a document that nobody keeps: every frame of it is an edit.
+    const e = ed;
+    store.set('last', id);
+    history.replaceState(null, '', '#' + PLAY);
+    $('#saved').textContent = '';
+    const { play } = await import('./war.js');
+    if (ed !== e) return;
+    game = await play(e, {
+      host: $('#desk'),
+      tell: (t) => ($('#speed').textContent = t),
+      left: () => toast('The game stopped. Open the page again to go on.'),
+    });
+    baseV = e.gone ? 0 : 1;
+    toc();
+    return ui();
+  }
   const mineToo = id !== GUIDE && id !== BOOK && id !== DOCS;
   ed.on('save', () => {
     if (mineToo && ed.doc.state().versions) keeper.note(id, titleOf());
@@ -811,6 +831,7 @@ const download = async (kind) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 const acts = {
+  Play: () => open(PLAY),
   Open: () => {
     const own = [...keeper.pages].sort((a, b) => b[1].at - a[1].at).slice(0, 12);
     const old = store.keys().filter((k) => k.startsWith('doc.'));
@@ -825,6 +846,7 @@ const acts = {
         ['quote', 'The guide', () => open(GUIDE)],
         ['book', 'The docs', () => open(DOCS)],
         ['text', 'War and Peace', () => open(BOOK), '562,000 words'],
+        ['play', 'The war part', () => open(PLAY), 'A game in the text'],
         ...old.map((k) => [
           'page',
           'Your older copy of the guide',
@@ -846,7 +868,7 @@ const acts = {
                 toast('Back to its first text. Undo returns yours.');
               },
             ]
-          : page === BOOK
+          : page === BOOK || page === PLAY
             ? undefined
             : [
                 'trash',
@@ -993,7 +1015,7 @@ acts.Menu = () =>
     ['gauge', 'Find, download and more', () => acts.More()],
   ]);
 const actB = {};
-for (const k of ['Open', 'Docs', 'Versions', 'Branch', 'Authors', 'More', 'Menu'])
+for (const k of ['Open', 'Play', 'Docs', 'Versions', 'Branch', 'Authors', 'More', 'Menu'])
   $('#acts').append(
     (actB[k] = h(
       'button',
@@ -2802,8 +2824,22 @@ document.addEventListener('visibilitychange', () => document.hidden && ed?.save(
 
 // ── begin ─────────────────────────────────────────────────────────────────────────────────
 
+// A link to the game opens it here, without Ctrl.
+document.addEventListener(
+  'click',
+  (e) => {
+    const a = e.target.closest?.('a[href$="#play"]');
+    if (!a || !a.closest('.blooddocs')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open(PLAY);
+  },
+  true,
+);
 const asked = location.hash.slice(1);
-await open(/^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK ? asked : asked === 'docs' ? DOCS : GUIDE);
+await open(
+  /^p-[a-z0-9]{4,20}$/.test(asked) || asked === BOOK || asked === PLAY ? asked : asked === 'docs' ? DOCS : GUIDE,
+);
 document.fonts?.ready.then(() => {
   for (const e of [ed, side])
     if (e) {
@@ -2864,5 +2900,8 @@ Object.assign(window, {
     keeper,
     writers,
     open,
+    get game() {
+      return game;
+    },
   },
 });

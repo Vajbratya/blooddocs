@@ -8,7 +8,7 @@
 <p align="center">
   <b>An open source Google Docs-style editor, written in <a href="https://blood-lang.org">Blood</a>.</b><br>
   War and Peace has 3.2 million characters and <a href="https://support.google.com/drive/answer/37603">Google Docs stops at 1.02 million</a>.<br>
-  Here the whole novel opens in 72 ms and turns bold in 10. The engine is 247 KB.
+  Here the whole novel opens in 72 ms, turns bold in 10, and <a href="https://vajbratya.github.io/blooddocs/#play">you can play it</a>. The engine is 260 KB.
 </p>
 
 <p align="center">
@@ -22,6 +22,7 @@
 
 <p align="center">
   <a href="https://vajbratya.github.io/blooddocs/"><b>Live demo</b></a> &nbsp;·&nbsp;
+  <a href="https://vajbratya.github.io/blooddocs/#play"><b>Play War and Peace</b></a> &nbsp;·&nbsp;
   <a href="docs/README.md">Documentation</a> &nbsp;·&nbsp;
   <a href="docs/README.md#recipes">Recipes</a> &nbsp;·&nbsp;
   <a href="#benchmarks">Benchmarks</a> &nbsp;·&nbsp;
@@ -39,10 +40,24 @@
 - **Suggestions.** Tracked changes from people and models, with accept and reject. Kept in Word files.
 - **History.** Undo that survives a reload, versions, branches, merge and document comparison.
 - **Attribution.** Every character knows its author, a person or a model.
+- **Paint.** A color for each letter, 60 times a second, as one edit per picture. It can be undone and it syncs.
 - **Pages.** Paper sizes, headers, footers, footnotes, print and PDF.
 - **Import and export.** Word, OpenDocument, EPUB, PDF, Markdown, HTML and Tiptap JSON.
 - **Batteries included.** Tables, comments, charts, diagrams, whiteboards, variables, math, mentions, media, code, toggles.
 - **Framework support.** React, Vue, Svelte, web component, Node. No runtime dependencies in the browser.
+
+## War and Peace, the war part
+
+<p align="center"><a href="https://vajbratya.github.io/blooddocs/#play"><img src="docs/media/war.gif" alt="A first-person shooter drawn with the letters of War and Peace. The player falls, holds Ctrl Z, and the battle runs backwards." width="860"></a></p>
+
+[Play it in the browser](https://vajbratya.github.io/blooddocs/#play), on a computer or a phone. It is an ordinary document:
+
+- The screen is the novel. Each frame gives about 27,000 letters a color, with [`editor.paint`](docs/README.md#painting).
+- Every frame is one edit. Hold `Ctrl Z` and the battle runs backwards. Open Versions and it is a replay.
+- Health, shots and soldiers are text. Type a bigger number, and you have it. Type 0 soldiers, and there is peace.
+- The map is text too. Click a wall to open it.
+
+The game is 1,000 lines of Blood in [`game/`](game), compiled to 62 KB.
 
 ## Installation
 
@@ -165,7 +180,7 @@ Reproduce with `node bench/editors.mjs 1000`.
 
 | | |
 | --- | --- |
-| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 247 KB WebAssembly module |
+| **Engine** | A CRDT text engine written in [Blood](https://blood-lang.org), compiled to a 260 KB WebAssembly module |
 | **View** | Renders only the blocks near the viewport. Input goes through native `beforeinput` and IME events |
 | **Storage** | One append-only log. Undo, versions, branches, review, attribution and sync all read from it |
 | **AI** | Models are authors. Their edits merge like those of any collaborator |

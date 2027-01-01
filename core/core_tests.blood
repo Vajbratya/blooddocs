@@ -538,3 +538,77 @@ test "footnotes and variables in Markdown" {
     assert dump(mut d, 2) == s
     assert dump(mut d, 0) == "One (a note) for client by {not} ^2"
 }
+
+/// The colors of a block as text: `3r2-` is three red letters and two without color.
+fn shades(d: Doc, b: u32) -> str {
+    let out: [u32; 64] = [0; 64]
+    let n = painted(d, b, mut out).to_u64()
+    let s = ""
+    let i: u64 = 0
+    while i < n {
+        std.text.push_u64(mut s, out[i].to_u64())
+        s.push(if out[i + 1] == 0 { "-" } else if out[i + 1] == 0x1ff0000 { "r" } else { "b" })
+        i += 2
+    }
+    s
+}
+
+const TWO: [u32; 2] = [0xff0000, 0x0000ff]
+
+test "a picture is one edit, and letters keep their colors" {
+    let d = Doc.create(7)
+    load(mut d, "hello\n\nworld")
+    let n = d.ops.len()
+    assert paint(mut d, 0, 0, TWO, [3 << 8 | 1, 4 << 8 | 2, 3 << 8], []) == 10
+    assert d.ops.len() == n + 1
+    assert shades(d, 0) == "3r2b"
+    let w = next_blk(d, 0)
+    assert shades(d, w) == "2b3-"
+    // The same picture again is not an edit.
+    let _ = paint(mut d, 0, 0, TWO, [3 << 8 | 1, 4 << 8 | 2, 3 << 8], [])
+    assert d.ops.len() == n + 1
+    // What is typed in the middle has no color, and the letters after it keep theirs.
+    select(mut d, 0, 2, 0, 2)
+    typed(mut d, "y")
+    assert shades(d, 0) == "2r1-1r2b"
+    assert dump(mut d, 2) == "heyllo\n\nworld"
+    assert dump(mut d, 1) == "<p>heyllo</p><p>world</p>"
+}
+
+test "undo brings back the picture before, and what was kept with it" {
+    let d = Doc.create(7)
+    typed(mut d, "hello")
+    let _ = paint(mut d, 0, 0, TWO, [5 << 8 | 1], [7, 8])
+    let _ = paint(mut d, 0, 0, TWO, [5 << 8 | 2], [9])
+    assert shades(d, 0) == "5b"
+    assert paint_note(mut d, 0) == 1 && d.out8[0] == 9
+    assert undo(mut d, 0)
+    assert shades(d, 0) == "5r"
+    assert paint_note(mut d, 0) == 2 && d.out8[1] == 8
+    assert undo(mut d, 0)
+    assert shades(d, 0) == ""
+    assert undo(mut d, 1)
+    assert undo(mut d, 1)
+    assert shades(d, 0) == "5b"
+    goto(mut d, 2)
+    assert shades(d, 0) == "5r"
+}
+
+test "pictures sync, and the later one wins" {
+    let a = Doc.create(1)
+    typed(mut a, "hello")
+    let b = Doc.create(2)
+    assert sync(mut b, mut a) == 0
+    select(mut b, 0, 5, 0, 5)
+    typed(mut b, " you")
+    assert sync(mut a, mut b) == 0
+    // Two authors wrote these letters, so this takes two ops.
+    let n = a.ops.len()
+    assert paint(mut a, 0, 0, TWO, [9 << 8 | 1], []) == 9
+    assert a.ops.len() == n + 2
+    let _ = paint(mut b, 0, 2, TWO, [2 << 8 | 2], [])
+    assert shades(b, 0) == "2-2b5-"
+    assert sync(mut a, mut b) == 0
+    assert sync(mut b, mut a) == 0
+    assert shades(a, 0) == shades(b, 0)
+}

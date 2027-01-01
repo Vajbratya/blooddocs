@@ -545,6 +545,29 @@ Reports how much of the text each author wrote.
 
 # Reference
 
+## Painting
+
+`editor.paint` gives every letter of a range its own background color. It is one edit, however many letters there are, so it is quick enough to run on every frame: a heat map, a syntax highlighter, the confidence of a model for each word.
+
+```js
+const id = editor.doc.at(0)                    // the block to start from
+const palette = [0xffe3de, 0xf7aaa0, 0xd5180f]
+
+// Pairs: how many letters, and 1 + the place of their color. 0 is no color.
+editor.paint(id, palette, [5, 1, 1, 0, 8, 3])
+```
+
+Letters are counted from the start of the block, or from `offset`, and go on in the blocks that follow. Each letter keeps its color when text is typed around it, and in every copy of the document. A picture replaces the one before it, and undo brings that one back.
+
+| Option | Description |
+| --- | --- |
+| `offset` | The letter of the block to start from |
+| `data` | A `Uint8Array` that is kept with the picture. `doc.paintData(id)` reads it back, also after undo |
+
+Colors are drawn on a canvas behind the text, so a new picture costs no layout. In Chromium, 18,000 letters in 2,295 stretches take 0.1 ms in the engine and 1.5 ms to draw. Paint is for the screen: it is not part of exports, and a copied letter has no color.
+
+[War and Peace, the war part](https://vajbratya.github.io/blooddocs/#play) is a game that is drawn this way. Each of its frames is one edit, and `data` holds its state, so undo takes the game back in time. Its source is in [`web/war.js`](https://github.com/Vajbratya/blooddocs/blob/main/web/war.js) and [`game/`](https://github.com/Vajbratya/blooddocs/tree/main/game).
+
 ## Node
 
 `Desk` is a headless editor for workers and Node 22. `sync`, `agent`, `write` and the recipes accept one wherever they accept an editor.
@@ -580,6 +603,7 @@ Reproduce with `node bench/editors.mjs 1000`. Two design choices account for mos
 | `state` | Selection, counts, version. A fresh object after each change |
 | `run(f, { reveal, focus })` | Changes the document, then draws |
 | `exec(command, ...values)` | |
+| `paint(id, palette, cells, { offset, data })` | A color for each letter. See [Painting](#painting) |
 | `use(extension)` | |
 | `on(event, f)` | Returns a function that stops listening |
 | `setContent`, `getJSON`, `getHTML`, `getMarkdown`, `getText` | |
@@ -603,6 +627,7 @@ Events: `change`, `select`, `ops`, `save`, `destroy`, `draw`, `focus`, `blur`, `
 | `group(f)`, `undo()`, `redo()` | |
 | `at(row)`, `row(id)`, `next(id)`, `prev(id)`, `text(id)`, `info(id)` | |
 | `find(text, exact)`, `replaceAll(text, by, exact)` | |
+| `paint(id, palette, cells, options)`, `painted(id)`, `paintData(id)` | |
 | `export('html' or 'markdown' or 'text', selection)` | |
 | `put(key, value)`, `map(prefix)` | Small values that sync with the text |
 | `since(version)`, `have()`, `missing(have)`, `apply(bytes)`, `fork()` | |

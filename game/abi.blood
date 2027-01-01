@@ -1,0 +1,225 @@
+/// What the page calls.
+namespace war
+
+@export("w_new")
+pub fn w_new() -> u64 {
+    let g = War { wall: [], far: [], queue: [], men: [], balls: [], drops: [], from: [], xs: [], px8: [], deep: Vec.filled(320, 0.0) }
+    match std.hot.try_box_new(move g) {
+        .Ok(h) => h
+        .Err(_) => 0
+    }
+}
+
+/// The colors, as `0xrrggbb`.
+@export("w_ink")
+pub fn w_ink(mut out: [u32]) -> u32 {
+    let c: [u32; 26] = [
+        0xf6f4f1, 0xebe7e3, 0xdfd9d4, 0xd2cbc5, 0xc4bcb5, 0xb5aca5, 0xa69c95, 0x968c85, 0x867c75, 0x756c66, 0x655c57, 0x554d49, 0x453e3b, 0x36302e, 0x1f1b1a,
+        0xffd6d0, 0xf7aaa0, 0xee6f62, 0xe23a2b, 0xd5180f, 0xbc1009, 0x9a0a05, 0x740603, 0xfbe3d8, 0xffffff, 0xffc4bb
+    ]
+    for i in 0..c.len() { if i < out.len() { out[i] = c[i] } }
+    c.len().to_u32()
+}
+
+/// The map, row by row, 1 for a wall.
+@export("w_map")
+pub fn w_map(h: u64, w: u32, cells: [u8]) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        if w == 0 || w > 40 || cells.len() == 0 || cells.len() > 1600 { return 0 }
+        g.w = w.to_i32()
+        g.h = (cells.len() / w.to_u64()).to_i32()
+        g.wall.clear()
+        for i in 0..(g.w * g.h).to_u64() { g.wall.push(cells[i]) }
+        g.far = Vec.filled(g.wall.len(), 9999)
+        0
+    }
+}
+
+/// Begins a battle.
+@export("w_start")
+pub fn w_start(h: u64, x: f32, y: f32, a: f32, seed: u32) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        g.px = x
+        g.py = y
+        g.a = a
+        g.seed = seed | 1
+        g.men.clear()
+        g.balls.clear()
+        g.drops.clear()
+        g.dead = 0.0
+        g.calm = 0.0
+        g.hurt = 0.0
+        g.kick = 0.0
+        0
+    }
+}
+
+@export("w_muster")
+pub fn w_muster(h: u64, n: u32) -> u32 {
+    std.hot.try_with_box_mut<War, u32>(h) { g =>
+        if g.w == 0 { return 0 }
+        g.muster(n)
+        g.alive()
+    } ?? 0
+}
+
+/// The player fell (1) or stood up (0).
+@export("w_fall")
+pub fn w_fall(h: u64, on: u32) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        g.dead = if on == 0 { 0.0 } else if g.dead > 0.0 { g.dead } else { 0.01 }
+        0
+    }
+}
+
+@export("w_step")
+pub fn w_step(h: u64, dt: f32, ahead: f32, side: f32, turn: f32, fire: u32) -> u32 {
+    std.hot.try_with_box_mut<War, u32>(h) { g => if g.w == 0 { 0 } else { g.step(dt, ahead, side, turn, fire == 1) } } ?? 0
+}
+
+/// Where the letters are: for each line where its letters begin, and across the page from 0 to 65535.
+@export("w_page")
+pub fn w_page(h: u64, aspect: f32, from: [u32], xs: [u16]) {
+    let _ = std.hot.try_with_box_mut<War, u32>(h) { g =>
+        g.rows = 0
+        g.from.clear()
+        g.xs.clear()
+        for i in 0..from.len() {
+            if from[i].to_u64() > xs.len() { return 0 }
+            g.from.push(from[i])
+        }
+        for i in 0..xs.len() { g.xs.push(xs[i]) }
+        g.aspect = aspect
+        if from.len() > 1 { g.rows = if from.len() > 129 { 128 } else { from.len().to_i32() - 1 } }
+        0
+    }
+}
+
+@export("w_draw")
+pub fn w_draw(h: u64, mut out: [u32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<War>(h) else { return 0 }
+    let r = g.draw(mut out)
+    let _ = std.hot.try_box_put(h, move g)
+    r
+}
+
+/// For the map: the player's place and heading, then the place of each soldier, in 256ths.
+@export("w_radar")
+pub fn w_radar(h: u64, mut out: [u32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<War>(h) else { return 0 }
+    let k: u64 = 3
+    if out.len() >= 3 {
+        out[0] = (g.px * 256.0).to_u32()
+        out[1] = (g.py * 256.0).to_u32()
+        out[2] = ((g.a + PI) * 1000.0).to_u32()
+        for m in g.men {
+            if m.st >= FALL || k + 2 > out.len() { continue }
+            out[k] = (m.x * 256.0).to_u32()
+            out[k + 1] = (m.y * 256.0).to_u32()
+            k += 2
+        }
+    }
+    let _ = std.hot.try_box_put(h, move g)
+    k.to_u32()
+}
+
+struct Pen { at: u64, full: bool }
+
+fn two(mut p: Pen, mut out: [u8], x: f32) {
+    if p.at + 2 > out.len() {
+        p.full = true
+        return
+    }
+    let v = lim(x, 0.0, 65535.0).to_u32()
+    out[p.at] = (v & 255).to_u8()
+    out[p.at + 1] = (v >> 8).to_u8()
+    p.at += 2
+}
+
+fn back(mut p: Pen, b: [u8]) -> f32 {
+    if p.at + 2 > b.len() {
+        p.full = true
+        return 0.0
+    }
+    let v = b[p.at].to_u32() | b[p.at + 1].to_u32() << 8
+    p.at += 2
+    v.to_f32()
+}
+
+/// Everything there is to remember.
+@export("w_save")
+pub fn w_save(h: u64, mut out: [u8]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<War>(h) else { return 0 }
+    let p = Pen { at: 0, full: false }
+    two(mut p, mut out, g.px * 1024.0)
+    two(mut p, mut out, g.py * 1024.0)
+    two(mut p, mut out, (g.a + PI) * 10000.0)
+    two(mut p, mut out, g.dead * 1000.0)
+    two(mut p, mut out, g.calm * 1000.0)
+    two(mut p, mut out, (g.seed & 0xffff).to_f32())
+    two(mut p, mut out, g.men.len().to_f32())
+    for m in g.men {
+        two(mut p, mut out, m.x * 1024.0)
+        two(mut p, mut out, m.y * 1024.0)
+        two(mut p, mut out, m.st.to_u32().to_f32() * 8192.0 + lim(m.tm, 0.0, 8.1) * 1000.0)
+        two(mut p, mut out, (m.wait + 10.0) * 1000.0)
+    }
+    let n: f32 = 0.0
+    for b in g.balls { if b.on { n += 1.0 } }
+    two(mut p, mut out, n)
+    for b in g.balls {
+        if !b.on { continue }
+        two(mut p, mut out, b.x * 1024.0)
+        two(mut p, mut out, b.y * 1024.0)
+        two(mut p, mut out, (b.vy.atan2(b.vx) + PI) * 10000.0)
+    }
+    let _ = std.hot.try_box_put(h, move g)
+    if p.full { 0 } else { p.at.to_u32() }
+}
+
+@export("w_load")
+pub fn w_load(h: u64, b: [u8]) -> u32 {
+    std.hot.try_with_box_mut<War, u32>(h) { g =>
+        let p = Pen { at: 0, full: false }
+        let px = back(mut p, b) / 1024.0
+        let py = back(mut p, b) / 1024.0
+        let a = back(mut p, b) / 10000.0 - PI
+        let dead = back(mut p, b) / 1000.0
+        let calm = back(mut p, b) / 1000.0
+        let seed = back(mut p, b).to_u32()
+        let n = back(mut p, b).to_u32()
+        if p.full || n > 400 || px > 40.0 || py > 40.0 { return 0 }
+        let men: Vec<Man> = []
+        for k in 0..n {
+            let x = back(mut p, b) / 1024.0
+            let y = back(mut p, b) / 1024.0
+            let s = back(mut p, b)
+            let wait = back(mut p, b) / 1000.0 - 10.0
+            let st = (s / 8192.0).floor()
+            if x > 40.0 || y > 40.0 || st > 4.0 { return 0 }
+            men.push(Man { x, y, st: st.to_u32().to_u8(), tm: (s - st * 8192.0) / 1000.0, step: k.to_f32(), wait })
+        }
+        let q = back(mut p, b).to_u32()
+        let balls: Vec<Ball> = []
+        for _ in 0..(if q > 400 { 0u32 } else { q }) {
+            let x = back(mut p, b) / 1024.0
+            let y = back(mut p, b) / 1024.0
+            let c = back(mut p, b) / 10000.0 - PI
+            balls.push(Ball { x, y, vx: c.cos() * 7.0, vy: c.sin() * 7.0, on: true })
+        }
+        if p.full { return 0 }
+        g.px = px
+        g.py = py
+        g.a = a
+        g.dead = dead
+        g.calm = calm
+        g.seed = seed << 8 | 1
+        g.men = move men
+        g.balls = move balls
+        g.drops.clear()
+        g.kick = 0.0
+        g.hurt = 0.0
+        g.scan = 0.0
+        1
+    } ?? 0
+}
