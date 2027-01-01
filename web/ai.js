@@ -6,7 +6,7 @@
  *  `onText({ text })` with the whole answer so far. It may have a `label`, the name its words are
  *  signed with, and `json(prompt, { signal })`, which resolves to a value. The functions at the end
  *  make one from any service: `openai`, `anthropic`, `sdk` and `plain`. */
-import { TYPES } from './rubric.js';
+import { TYPES } from './blooddocs.js';
 
 /** Word by word, what to change to turn `a` into `b`: [from, to, text], last change first. */
 export const diff = (a, b) => {

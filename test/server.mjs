@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createHmac } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { serve } from '../server.js';
-import { Desk, Doc } from '../web/rubric.js';
+import { Desk, Doc } from '../web/blooddocs.js';
 import { sync } from '../web/sync.js';
 
 let ok = 0;
@@ -29,8 +29,8 @@ const until = async (f) => {
 const quiet = console.error;
 const errors = [];
 console.error = (...a) => errors.push(a.join(' '));
-const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/rubric.wasm', import.meta.url)));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rubric-'));
+const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/blooddocs.wasm', import.meta.url)));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blooddocs-'));
 const frame = (kind, bytes) => new Uint8Array([kind, ...bytes]);
 let s = await serve({ port: 0, dir });
 /** A client that keeps a document and says how its connection ended. */
@@ -107,7 +107,7 @@ T('the document goes on', await until(() => ana.text() === 'hello there'), ana.t
 for (const x of [ana, bia, odd]) x.ws.close();
 T(
   'saved when everyone leaves',
-  await until(() => fs.existsSync(path.join(dir, 'plan.rubric')) && !fs.existsSync(path.join(dir, 'plan.rubric.new'))),
+  await until(() => fs.existsSync(path.join(dir, 'plan.blooddocs')) && !fs.existsSync(path.join(dir, 'plan.blooddocs.new'))),
 );
 await wait(100);
 let caio = await join('plan');
@@ -124,8 +124,8 @@ T(
 );
 
 // A disk that fails keeps the words in memory, and gets them when it works again.
-fs.rmSync(path.join(dir, 'plan.rubric'));
-fs.mkdirSync(path.join(dir, 'plan.rubric', 'x'), { recursive: true });
+fs.rmSync(path.join(dir, 'plan.blooddocs'));
+fs.mkdirSync(path.join(dir, 'plan.blooddocs', 'x'), { recursive: true });
 caio.write(' and more');
 await wait(800);
 caio.ws.close();
@@ -137,17 +137,17 @@ T(
 );
 caio = await join('plan');
 T('and loses nothing', await until(() => caio.text() === 'hello there and more'), caio.text());
-fs.rmSync(path.join(dir, 'plan.rubric'), { recursive: true });
+fs.rmSync(path.join(dir, 'plan.blooddocs'), { recursive: true });
 caio.write('!');
 await s.close();
-T('closing saves what is open', fs.statSync(path.join(dir, 'plan.rubric')).isFile());
+T('closing saves what is open', fs.statSync(path.join(dir, 'plan.blooddocs')).isFile());
 
 // A file that is there but cannot be read is never taken for a new document.
-fs.writeFileSync(path.join(dir, 'broken.rubric'), 'this is not a document');
+fs.writeFileSync(path.join(dir, 'broken.blooddocs'), 'this is not a document');
 s = await serve({ port: 0, dir, allow: (q, name) => (name === 'throws' ? q.headers.cookie.includes('x') : true) });
 T(
   'a damaged file is not opened',
-  !(await join('broken')).open && fs.readFileSync(path.join(dir, 'broken.rubric'), 'utf8') === 'this is not a document',
+  !(await join('broken')).open && fs.readFileSync(path.join(dir, 'broken.blooddocs'), 'utf8') === 'this is not a document',
 );
 T('a login that fails refuses, and the server stays up', !(await join('throws')).open && (await join('plan')).open);
 const dan = await join('gone');
@@ -157,7 +157,7 @@ await s.remove('gone');
 await wait(50);
 T(
   'removing takes the file and the connections',
-  dan.closed === 1001 && !fs.existsSync(path.join(dir, 'gone.rubric')),
+  dan.closed === 1001 && !fs.existsSync(path.join(dir, 'gone.blooddocs')),
   dan.closed,
 );
 await s.close();
@@ -170,11 +170,11 @@ fs.rmSync(dir, { recursive: true, force: true });
     .createServer(async (q, r) => {
       let body = '';
       for await (const c of q) body += c;
-      heard.push([q.headers['x-rubric-signature'], body]);
+      heard.push([q.headers['x-blooddocs-signature'], body]);
       r.end();
     })
     .listen(0);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rubric-api-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blooddocs-api-'));
   const s = await serve({
     port: 0,
     dir,

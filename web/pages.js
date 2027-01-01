@@ -1,6 +1,6 @@
 /** Documents on paper: a view with real pages that you write in, and the same pages in print. */
 import { PAPER, setup } from './docx.js';
-import { Editor } from './rubric.js';
+import { Editor } from './blooddocs.js';
 
 const MM = 96 / 25.4;
 const PT = 96 / 72;

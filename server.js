@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Desk, Doc } from './web/rubric.js';
+import { Desk, Doc } from './web/blooddocs.js';
 import { compare } from './web/compare.js';
 import { toDocx } from './web/docx.js';
 import { toEpub, toOdt } from './web/convert.js';
@@ -49,11 +49,11 @@ export async function serve({
   webhook = null,
   saved = null,
 } = {}) {
-  const engine = await WebAssembly.compile(await fs.readFile(new URL('./web/rubric.wasm', import.meta.url)));
+  const engine = await WebAssembly.compile(await fs.readFile(new URL('./web/blooddocs.wasm', import.meta.url)));
   await fs.mkdir(dir, { recursive: true });
   const docs = new Map();
   // Some disks take `Plan` and `plan` for the same file.
-  const fileOf = (name) => path.join(dir, name.replace(/[A-Z]/g, (c) => '~' + c.toLowerCase()) + '.rubric');
+  const fileOf = (name) => path.join(dir, name.replace(/[A-Z]/g, (c) => '~' + c.toLowerCase()) + '.blooddocs');
 
   const report = (name, doc) => {
     const { versions, words } = doc.state();
@@ -64,7 +64,7 @@ export async function serve({
     const sign = webhook.secret && createHmac('sha256', webhook.secret).update(body).digest('hex');
     fetch(webhook.url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(sign && { 'x-rubric-signature': 'sha256=' + sign }) },
+      headers: { 'content-type': 'application/json', ...(sign && { 'x-blooddocs-signature': 'sha256=' + sign }) },
       body,
       signal: AbortSignal.timeout(10000),
     }).catch((e) => console.error(`The webhook did not answer: ${e.message}`));
@@ -93,7 +93,7 @@ export async function serve({
       clearTimeout(d.t);
       d.t = null;
       return (d.saving = d.saving.then(write).catch((e) => {
-        console.error(`Rubric could not save ${file}: ${e.message}`);
+        console.error(`Blood Docs could not save ${file}: ${e.message}`);
         d.t ??= setTimeout(d.save, 5000);
       }));
     };
@@ -149,8 +149,8 @@ export async function serve({
     async list() {
       const files = await fs.readdir(dir);
       return files
-        .filter((f) => f.endsWith('.rubric'))
-        .map((f) => f.slice(0, -7).replace(/~(.)/g, (_, c) => c.toUpperCase()))
+        .filter((f) => f.endsWith('.blooddocs'))
+        .map((f) => f.slice(0, -'.blooddocs'.length).replace(/~(.)/g, (_, c) => c.toUpperCase()))
         .sort();
     },
     /** A document as `json`, `html`, `md`, `text`, `docx`, `odt` or `epub`. Null when there is none. */
@@ -345,7 +345,7 @@ const TYPES = {
 };
 const hello = (q, r) => {
   r.writeHead(200, { 'content-type': 'text/plain' });
-  r.end('rubric\n');
+  r.end('blooddocs\n');
 };
 /** What someone says about themselves: a name, a colour and a caret, and nothing else. */
 const person = (body) => {
@@ -428,7 +428,7 @@ const app = ({ url, key, model, remove }) => {
             .toString()
             .replace(
               '</head>',
-              `<script>window.rubricHome = ${JSON.stringify({ live: true, model: url && (model || 'model'), claude }).replace(/</g, '\\u003c')}</script>\n</head>`,
+              `<script>window.blooddocsHome = ${JSON.stringify({ live: true, model: url && (model || 'model'), claude }).replace(/</g, '\\u003c')}</script>\n</head>`,
             )
         : b,
     );
@@ -443,7 +443,7 @@ const local = (q) => {
 
 if (process.argv[1] && (await fs.realpath(process.argv[1])) === fileURLToPath(import.meta.url)) {
   const { AI_URL: url, AI_KEY: key, AI_MODEL: model } = process.env;
-  const dir = process.argv[3] ?? './rubric-docs';
+  const dir = process.argv[3] ?? './blooddocs-docs';
   const s = await serve({
     port: +(process.argv[2] ?? 8787),
     dir,
@@ -453,12 +453,12 @@ if (process.argv[1] && (await fs.realpath(process.argv[1])) === fileURLToPath(im
   }).catch((e) => {
     console.error(
       e.code === 'EADDRINUSE'
-        ? 'That port is taken. Give another one, such as: npx github:Vajbratya/rubric 8788'
+        ? 'That port is taken. Give another one, such as: npx github:Vajbratya/blooddocs 8788'
         : e.message,
     );
     process.exit(1);
   });
   console.log(
-    `Rubric is at http://localhost:${s.port}\nDocuments are kept in ${path.resolve(dir)}\n${url ? `AI: ${model ?? 'model'} at ${new URL(url).host}` : 'AI: choose a model in the page, or set AI_URL, AI_KEY and AI_MODEL'}`,
+    `Blood Docs is at http://localhost:${s.port}\nDocuments are kept in ${path.resolve(dir)}\n${url ? `AI: ${model ?? 'model'} at ${new URL(url).host}` : 'AI: choose a model in the page, or set AI_URL, AI_KEY and AI_MODEL'}`,
   );
 }

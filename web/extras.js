@@ -1,6 +1,6 @@
-/** Rubric extras: comments, column resizing and formulas. Each one is an extension you pass to
+/** Blood Docs extras: comments, column resizing and formulas. Each one is an extension you pass to
  *  `new Editor({ extensions: [...] })` or `editor.use(...)`. */
-import { painted, table, TYPES } from './rubric.js';
+import { painted, table, TYPES } from './blooddocs.js';
 
 const ROW = TYPES.indexOf('row');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

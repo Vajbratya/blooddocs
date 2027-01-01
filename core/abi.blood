@@ -1,6 +1,6 @@
 /// The WebAssembly surface. A document lives behind a handle; text crosses as UTF-16, the way the
 /// DOM counts it. The host lends the buffers that answers are written to.
-namespace rubric
+namespace blooddocs
 
 @export("r_new")
 pub fn r_new(gid: u32) -> u64 {

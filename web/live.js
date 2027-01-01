@@ -170,7 +170,7 @@ export const live = {
   },
 };
 const tabs = (net) => {
-  const ch = new BroadcastChannel('rubric');
+  const ch = new BroadcastChannel('blooddocs');
   const id = Math.random().toString(36).slice(2, 10);
   const all = new Map();
   let state = {};

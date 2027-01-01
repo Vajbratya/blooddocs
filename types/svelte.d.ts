@@ -1,6 +1,6 @@
-import type { Editor, EditorOptions } from './rubric.js';
+import type { Editor, EditorOptions } from './blooddocs.js';
 
-export function rubric(
+export function blooddocs(
   node: HTMLElement,
   options?: Partial<EditorOptions> & {
     wasm?: string | URL;

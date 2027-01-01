@@ -4,7 +4,7 @@
 /// undo, an older version, a diff or a comment can always point at the same character. A block
 /// starts at a marker character (`RS`), which lives in the same sequence as the text: splitting a
 /// paragraph inserts one character and joining two hides one, so structure merges like text does.
-namespace rubric
+namespace blooddocs
 
 pub const NONE: u32 = 0xffff_ffff
 /// Starts a block.

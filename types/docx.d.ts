@@ -1,4 +1,4 @@
-import type { TiptapNode } from './rubric.js';
+import type { TiptapNode } from './blooddocs.js';
 
 export interface PageSetup {
   on?: boolean;

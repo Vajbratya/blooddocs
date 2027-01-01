@@ -1,16 +1,16 @@
 // Compiled, never run: `npx tsc -p test`. It uses the library the way the docs do.
-import { Desk, Doc, Editor, loadEngine } from 'rubric-editor';
-import { agent, anthropic, completion, edit, openai, plain, sdk, write } from 'rubric-editor/ai';
-import { fromDocx, toDocx } from 'rubric-editor/docx';
-import { columns, comments, math } from 'rubric-editor/extras';
-import { useRubric } from 'rubric-editor/react';
-import { branches, credits, critic, mirror, teammate, team } from 'rubric-editor/recipes';
-import { serve } from 'rubric-editor/server';
-import { board, charts, notes as footnotes, variables } from 'rubric-editor/blocks';
-import { compare } from 'rubric-editor/compare';
-import { toEpub, toOdt } from 'rubric-editor/convert';
-import { pages, print } from 'rubric-editor/pages';
-import { sync } from 'rubric-editor/sync';
+import { Desk, Doc, Editor, loadEngine } from 'blooddocs';
+import { agent, anthropic, completion, edit, openai, plain, sdk, write } from 'blooddocs/ai';
+import { fromDocx, toDocx } from 'blooddocs/docx';
+import { columns, comments, math } from 'blooddocs/extras';
+import { useBloodDocs } from 'blooddocs/react';
+import { branches, credits, critic, mirror, teammate, team } from 'blooddocs/recipes';
+import { serve } from 'blooddocs/server';
+import { board, charts, notes as footnotes, variables } from 'blooddocs/blocks';
+import { compare } from 'blooddocs/compare';
+import { toEpub, toOdt } from 'blooddocs/convert';
+import { pages, print } from 'blooddocs/pages';
+import { sync } from 'blooddocs/sync';
 
 export async function use(element: HTMLElement) {
   const engine = await loadEngine();
@@ -61,10 +61,10 @@ export async function use(element: HTMLElement) {
   (await server.read('plan', 'md'))?.trim();
   await server.write('plan', '# Hi', { suggest: true });
   new Doc(engine).apply(editor.doc.since());
-  const [ref] = useRubric({ content: '' });
+  const [ref] = useBloodDocs({ content: '' });
   // @ts-expect-error there is no such mark
   editor.doc.mark('blink');
   // @ts-expect-error the AI functions are not in the main entry
-  type Wrong = import('rubric-editor').edit;
+  type Wrong = import('blooddocs').edit;
   return [stop, ref, sdk({ ai: {}, model: 'x' })];
 }

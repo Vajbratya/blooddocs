@@ -1,5 +1,5 @@
 import type { FileOptions } from './docx.js';
-import type { TiptapNode } from './rubric.js';
+import type { TiptapNode } from './blooddocs.js';
 
 export function toOdt(json: TiptapNode, options?: FileOptions): Promise<Uint8Array>;
 export function toEpub(

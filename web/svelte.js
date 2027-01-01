@@ -1,7 +1,7 @@
-/** Rubric for Svelte 3 to 5, as an action: `<div use:rubric={{ content, onReady, onChange }}></div>` */
-import { loadEngine, Editor } from './rubric.js';
+/** Blood Docs for Svelte 3 to 5, as an action: `<div use:blooddocs={{ content, onReady, onChange }}></div>` */
+import { loadEngine, Editor } from './blooddocs.js';
 
-export function rubric(node, options = {}) {
+export function blooddocs(node, options = {}) {
   let ed = null;
   let gone = false;
   let o = options;

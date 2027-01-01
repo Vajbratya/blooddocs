@@ -28,28 +28,28 @@ const build = async (name, code) => {
 };
 await build(
   'react',
-  `import {createElement as h,useState,StrictMode} from 'react';import {createRoot} from 'react-dom/client';import {Rubric,useRubricState} from '../web/react.js';
-function Bar({ed}){const words=useRubricState(ed,e=>e.state.words);return h('b',{id:'w'},String(words))}
-function App(){const [on,set]=useState(true);return h('div',null,h('button',{id:'t',onClick:()=>set(!on)},'x'),on&&h(Rubric,{content:'# React',wasm:'/web/rubric.wasm',style:{height:400},onChange:e=>{window.last=e.getMarkdown()},ref:e=>{window.ed=e}},ed=>h(Bar,{ed})))}
+  `import {createElement as h,useState,StrictMode} from 'react';import {createRoot} from 'react-dom/client';import {BloodDocs,useBloodDocsState} from '../web/react.js';
+function Bar({ed}){const words=useBloodDocsState(ed,e=>e.state.words);return h('b',{id:'w'},String(words))}
+function App(){const [on,set]=useState(true);return h('div',null,h('button',{id:'t',onClick:()=>set(!on)},'x'),on&&h(BloodDocs,{content:'# React',wasm:'/web/blooddocs.wasm',style:{height:400},onChange:e=>{window.last=e.getMarkdown()},ref:e=>{window.ed=e}},ed=>h(Bar,{ed})))}
 createRoot(document.getElementById('e')).render(h(StrictMode,null,h(App)));`,
 );
 await build(
   'vue',
-  `import {createApp,h} from 'vue/dist/vue.runtime.esm-bundler.js';import {Rubric} from '../web/vue.js';const app=createApp({render:()=>h(Rubric,{content:'# Vue',wasm:'/web/rubric.wasm',style:'height:400px',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}},{default:({editor})=>h('b',{id:'w'},editor.state.blocks)})});app.mount('#e');window.stop=()=>app.unmount();`,
+  `import {createApp,h} from 'vue/dist/vue.runtime.esm-bundler.js';import {BloodDocs} from '../web/vue.js';const app=createApp({render:()=>h(BloodDocs,{content:'# Vue',wasm:'/web/blooddocs.wasm',style:'height:400px',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}},{default:({editor})=>h('b',{id:'w'},editor.state.blocks)})});app.mount('#e');window.stop=()=>app.unmount();`,
 );
 await build(
   'svelte',
-  `import {rubric} from '../web/svelte.js';const n=document.getElementById('e');n.style.height='400px';n.style.overflow='auto';const a=rubric(n,{content:'# Svelte',wasm:'/web/rubric.wasm',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}});window.stop=a.destroy;`,
+  `import {blooddocs} from '../web/svelte.js';const n=document.getElementById('e');n.style.height='400px';n.style.overflow='auto';const a=blooddocs(n,{content:'# Svelte',wasm:'/web/blooddocs.wasm',onReady:e=>{window.ed=e},onChange:e=>{window.last=e.getMarkdown()}});window.stop=a.destroy;`,
 );
 await build(
   'element',
-  `import '../web/element.js';document.getElementById('e').innerHTML='<rubric-editor wasm="/web/rubric.wasm" style="height:400px"># Element</rubric-editor>';document.querySelector('rubric-editor').addEventListener('ready',e=>{window.ed=e.detail});document.querySelector('rubric-editor').addEventListener('change',e=>{window.last=e.target.value});window.stop=()=>document.querySelector('rubric-editor').remove();`,
+  `import '../web/element.js';document.getElementById('e').innerHTML='<blood-docs wasm="/web/blooddocs.wasm" style="height:400px"># Element</blood-docs>';document.querySelector('blood-docs').addEventListener('ready',e=>{window.ed=e.detail});document.querySelector('blood-docs').addEventListener('change',e=>{window.last=e.target.value});window.stop=()=>document.querySelector('blood-docs').remove();`,
 );
 const { b, p, c } = await open('/test/page.html');
 for (const n of ['react', 'vue', 'svelte', 'element']) {
   fs.writeFileSync(
     root + `test/.${n}.html`,
-    `<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=/web/rubric.css><div id=e></div><script type=module src=/test/.${n}.js></script>`,
+    `<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=/web/blooddocs.css><div id=e></div><script type=module src=/test/.${n}.js></script>`,
   );
   await p.goto(base + `/test/.${n}.html`);
   await p.waitForFunction('window.ed', null, { timeout: 8000 }).catch(() => {});
@@ -137,7 +137,7 @@ T(
 await a.waitForTimeout(700);
 const was = await md(a);
 await s.close();
-T('kept in a file', fs.existsSync('/tmp/pk/docs/plan.rubric'));
+T('kept in a file', fs.existsSync('/tmp/pk/docs/plan.blooddocs'));
 await a.waitForFunction('!window.on');
 await a.evaluate(() =>
   ed.run((d) => {

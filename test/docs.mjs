@@ -10,9 +10,9 @@ const { b, p, c } = await open('/test/page.html');
 await c.addInitScript(fake);
 p.setDefaultTimeout(6000);
 const J = (f, a) => p.evaluate(f, a);
-const md = () => J(() => rubric.editor.getMarkdown());
+const md = () => J(() => blooddocs.editor.getMarkdown());
 await p.goto(base + '/web/index.html#docs');
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await p.waitForTimeout(500);
 T('opens at the docs', (await md()).startsWith('# Documentation'));
 T('contents', (await p.locator('#toc button').count()) > 20, await p.locator('#toc button').count());
@@ -34,14 +34,14 @@ await p.waitForTimeout(150);
     () =>
       [...document.querySelectorAll('.rb-heading2')]
         .find((x) => x.textContent === 'Quick start')
-        .getBoundingClientRect().top - rubric.editor.scroller.getBoundingClientRect().top,
+        .getBoundingClientRect().top - blooddocs.editor.scroller.getBoundingClientRect().top,
   );
   T('the heading comes up', y > -40 && y < 30, y);
 }
 // What the engine believes about heights is what the browser drew, also after the fonts came
 {
   const off = await J(
-    () => rubric.editor.shown.filter((v) => Math.abs(v.h - v.el.offsetHeight - (v.lead ?? 0)) > 1.5).length,
+    () => blooddocs.editor.shown.filter((v) => Math.abs(v.h - v.el.offsetHeight - (v.lead ?? 0)) > 1.5).length,
   );
   T('heights are real', off === 0, off);
 }
@@ -60,14 +60,14 @@ await p.locator('.rb-code', { hasText: 'loadEngine, Editor' }).first().locator('
 await p.waitForTimeout(80);
 T(
   'copies code',
-  await J(() => window.copied?.startsWith("import { loadEngine, Editor } from 'rubric-editor'")),
+  await J(() => window.copied?.startsWith("import { loadEngine, Editor } from 'blooddocs'")),
   await J(() => window.copied),
 );
 const go = async (name) => {
-  if (!(await J(() => rubric.page)).startsWith('docs')) await p.click('#act-docs');
+  if (!(await J(() => blooddocs.page)).startsWith('docs')) await p.click('#act-docs');
   await p.waitForTimeout(250);
   await J((n) => {
-    const e = rubric.editor;
+    const e = blooddocs.editor;
     for (let id = 0; id !== null; id = e.doc.next(id)) {
       const i = e.doc.info(id);
       if (i.type === 13 && e.doc.string(i.data).includes('"name":"' + n + '"')) {
@@ -100,7 +100,7 @@ await J(() => {
 await go('team');
 await p.waitForTimeout(300);
 await p.screenshot({ path: '/tmp/doc-team.png' });
-await p.waitForFunction(() => !rubric.writers.all.size);
+await p.waitForFunction(() => !blooddocs.writers.all.size);
 T(
   'team',
   (await md()) ===
@@ -127,16 +127,16 @@ await J(() => {
 });
 await go('critic');
 await p.waitForSelector('#answer');
-T('critic', (await J(() => rubric.editor.comments.list().length)) === 1);
+T('critic', (await J(() => blooddocs.editor.comments.list().length)) === 1);
 await p.screenshot({ path: '/tmp/doc-critic.png' });
 await p.click('#answer >> text=Close');
 await go('mirror');
 await p.waitForTimeout(500);
 T(
   'mirror',
-  (await J(() => rubric.side.getMarkdown())) ===
+  (await J(() => blooddocs.side.getMarkdown())) ===
     '# LETTER FROM THE COAST\n\nWE ARRIVED LATE, AND THE HARBOUR WAS ALREADY DARK.\n\nWRITE HERE, AND WATCH THE OTHER SIDE.',
-  await J(() => rubric.side.getMarkdown()),
+  await J(() => blooddocs.side.getMarkdown()),
 );
 await p.locator('#main .rb-paragraph').last().click();
 await p.keyboard.press('End');
@@ -144,8 +144,8 @@ await p.keyboard.type(' ok then');
 await p.waitForTimeout(1900);
 T(
   'mirror follows',
-  (await J(() => rubric.side.getMarkdown())).endsWith('SIDE. OK THEN'),
-  await J(() => rubric.side.getMarkdown()),
+  (await J(() => blooddocs.side.getMarkdown())).endsWith('SIDE. OK THEN'),
+  await J(() => blooddocs.side.getMarkdown()),
 );
 await p.screenshot({ path: '/tmp/doc-mirror.png' });
 await p.click('#side .head >> text=Close');

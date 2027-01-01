@@ -1,7 +1,7 @@
-import type { Editor, Extension } from './rubric.js';
+import type { Editor, Extension } from './blooddocs.js';
 
-/** `<rubric-editor>`. Fires `ready`, `change` and `ops`. */
-export class RubricElement extends HTMLElement {
+/** `<blood-docs>`. Fires `ready`, `change` and `ops`. */
+export class BloodDocsElement extends HTMLElement {
   editor: Editor | null;
   extensions?: Extension[];
   /** The document as Markdown. */

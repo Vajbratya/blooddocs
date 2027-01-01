@@ -313,11 +313,11 @@ svg.ic {
   position: relative;
   background: var(--bg);
 }
-#side .rubric,
+#side .blooddocs,
 #main {
   height: 100%;
 }
-#side .rubric {
+#side .blooddocs {
   position: absolute;
   inset: 44px 0 0;
   height: auto;

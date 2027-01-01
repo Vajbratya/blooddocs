@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Open an [issue](https://github.com/Vajbratya/rubric/issues/new) that asks for a private contact, and leave the details of the vulnerability out of it.
+Open an [issue](https://github.com/Vajbratya/blooddocs/issues/new) that asks for a private contact, and leave the details of the vulnerability out of it.
 
 ## Supported versions
 

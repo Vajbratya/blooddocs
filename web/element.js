@@ -1,8 +1,8 @@
-/** `<rubric-editor placeholder="Write">Markdown or nothing</rubric-editor>`, for pages without a
+/** `<blood-docs placeholder="Write">Markdown or nothing</blood-docs>`, for pages without a
  *  framework. The editor is at `element.editor`, and `change`, `ops` and `ready` are events. */
-import { loadEngine, Editor } from './rubric.js';
+import { loadEngine, Editor } from './blooddocs.js';
 
-export class RubricElement extends HTMLElement {
+export class BloodDocsElement extends HTMLElement {
   async connectedCallback() {
     if (this.editor || this.busy) return;
     this.busy = true;
@@ -46,4 +46,4 @@ export class RubricElement extends HTMLElement {
     else this.pending = v;
   }
 }
-customElements.get('rubric-editor') ?? customElements.define('rubric-editor', RubricElement);
+customElements.get('blood-docs') ?? customElements.define('blood-docs', BloodDocsElement);

@@ -1,5 +1,5 @@
 /// Reading: search, export, code colours, and Markdown in.
-namespace rubric
+namespace blooddocs
 
 /// Latin letters U+00C0 to U+017F without case or accent.
 const LATIN: [u8; 192] = b"aaaaaaaceeeeiiiidnooooo?ouuuuytsaaaaaaaceeeeiiiidnooooo?ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"

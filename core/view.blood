@@ -1,5 +1,5 @@
 /// What the screen asks for: which blocks are in the window, where they are, and what is in them.
-namespace rubric
+namespace blooddocs
 
 pub fn total(d: Doc) -> f64 {
     let h: f64 = 0.0

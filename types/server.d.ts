@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { TiptapNode } from './rubric.js';
+import type { TiptapNode } from './blooddocs.js';
 
 export interface ServeOptions {
   port?: number;
@@ -11,7 +11,7 @@ export interface ServeOptions {
   allow?(request: IncomingMessage, name: string): boolean | 'read' | Promise<boolean | 'read'>;
   /** Serves documents over HTTP at /api/documents. */
   api?: boolean;
-  /** Is told about every document that was saved. `secret` signs the body as `x-rubric-signature`. */
+  /** Is told about every document that was saved. `secret` signs the body as `x-blooddocs-signature`. */
   webhook?: { url: string; secret?: string } | null;
   saved?(what: Saved): unknown;
   /** Answers plain requests. */

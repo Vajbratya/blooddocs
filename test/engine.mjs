@@ -1,7 +1,7 @@
 // The engine through its JavaScript wrapper, in Node: hostile bytes, undo among several people, and
 // Markdown that reads back the same. Each case here was once a bug.
 import fs from 'node:fs';
-import { Doc } from '../web/rubric.js';
+import { Doc } from '../web/blooddocs.js';
 
 let ok = 0;
 let bad = 0;
@@ -10,7 +10,7 @@ const T = (name, good, info = '') => {
   bad++;
   console.log('FAIL', name, typeof info === 'string' ? info.slice(0, 500) : JSON.stringify(info)?.slice(0, 500));
 };
-const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/rubric.wasm', import.meta.url)));
+const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/blooddocs.wasm', import.meta.url)));
 const make = (author, text) => {
   const d = new Doc(engine, author);
   if (text) d.markdown(text);

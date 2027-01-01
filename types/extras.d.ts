@@ -1,4 +1,4 @@
-import type { Editor, Extension, Place } from './rubric.js';
+import type { Editor, Extension, Place } from './blooddocs.js';
 
 export interface Comment {
   id: string;

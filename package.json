@@ -1,18 +1,18 @@
 {
-  "name": "rubric-editor",
+  "name": "blooddocs",
   "version": "0.4.1",
-  "description": "A rich text editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
+  "description": "A Google Docs-style editor for people and AI, with any model. The engine is written in Blood and runs as WebAssembly.",
   "type": "module",
   "license": "MIT",
-  "main": "./web/rubric.js",
-  "types": "./types/rubric.d.ts",
+  "main": "./web/blooddocs.js",
+  "types": "./types/blooddocs.d.ts",
   "sideEffects": [
     "./web/element.js"
   ],
   "exports": {
     ".": {
-      "types": "./types/rubric.d.ts",
-      "default": "./web/rubric.js"
+      "types": "./types/blooddocs.d.ts",
+      "default": "./web/blooddocs.js"
     },
     "./extras": {
       "types": "./types/extras.d.ts",
@@ -46,8 +46,8 @@
       "types": "./types/server.d.ts",
       "default": "./server.js"
     },
-    "./style.css": "./web/rubric.css",
-    "./rubric.wasm": "./web/rubric.wasm",
+    "./style.css": "./web/blooddocs.css",
+    "./blooddocs.wasm": "./web/blooddocs.wasm",
     "./ai": {
       "types": "./types/ai.d.ts",
       "default": "./web/ai.js"
@@ -74,7 +74,7 @@
     }
   },
   "bin": {
-    "rubric-editor": "./server.js"
+    "blooddocs": "./server.js"
   },
   "files": [
     "web",
@@ -107,7 +107,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Vajbratya/rubric.git"
+    "url": "git+https://github.com/Vajbratya/blooddocs.git"
   },
   "keywords": [
     "editor",
@@ -127,8 +127,8 @@
     "markdown",
     "notion"
   ],
-  "homepage": "https://github.com/Vajbratya/rubric#readme",
-  "bugs": "https://github.com/Vajbratya/rubric/issues",
+  "homepage": "https://github.com/Vajbratya/blooddocs#readme",
+  "bugs": "https://github.com/Vajbratya/blooddocs/issues",
   "author": "Vajbratya (https://github.com/Vajbratya)",
   "engines": {
     "node": ">=22"

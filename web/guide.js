@@ -2,11 +2,11 @@
  *  people who open the page start from the same characters. */
 export const GUIDE_AUTHOR = 2;
 export const GUIDE_TIME = Date.UTC(2026, 11, 31, 12);
-export const guide = `# Rubric
+export const guide = `# Blood Docs
 
-The rich text editor for people and AI, written in [Blood](https://blood-lang.org). The engine is 248 KB of WebAssembly and makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 seconds.
+A Google Docs-style editor for people and AI, written in [Blood](https://blood-lang.org). The whole engine is 247 KB and makes all of War and Peace bold in 10 ms. Tiptap takes 8.6 seconds.
 
-[GitHub](https://github.com/Vajbratya/rubric) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
+[GitHub](https://github.com/Vajbratya/blooddocs) · [@nparadise0001](https://x.com/nparadise0001) · [laudobook.com](https://laudobook.com)
 
 ## Try it
 
@@ -32,7 +32,7 @@ Latency of your own keystrokes, from the key press to the finished layout:
 
 <!--embed {"kind":"speed"}-->
 
-The same document and the same operations in Rubric and Tiptap 3.35.4:
+The same document and the same operations in Blood Docs and Tiptap 3.35.4:
 
 <!--embed {"kind":"race"}-->
 
@@ -58,8 +58,8 @@ Tables with merged cells and resizable columns, lists inside cells, toggles, cal
 ## Quick start
 
 \`\`\`js
-import { loadEngine, Editor } from 'rubric-editor'
-import { agent, completion } from 'rubric-editor/ai'
+import { loadEngine, Editor } from 'blooddocs'
+import { agent, completion } from 'blooddocs/ai'
 
 const editor = new Editor({
   element: document.querySelector('#editor'),

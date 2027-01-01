@@ -1,4 +1,4 @@
-namespace rubric
+namespace blooddocs
 
 fn u16s(s: str) -> Vec<u16> {
     let v: Vec<u16> = []

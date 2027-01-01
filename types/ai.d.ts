@@ -1,4 +1,4 @@
-import type { Desk, Editor, Extension, Pin } from './rubric.js';
+import type { Desk, Editor, Extension, Pin } from './blooddocs.js';
 
 export interface Tool {
   name: string;

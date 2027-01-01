@@ -1,8 +1,8 @@
 import type { DefineComponent } from 'vue';
-import type { Editor, Extension, TiptapNode } from './rubric.js';
+import type { Editor, Extension, TiptapNode } from './blooddocs.js';
 
-/** `<Rubric :content="md" @change="save" />`. Emits `ready` and `change` with the editor, `ops` with bytes. */
-export const Rubric: DefineComponent<{
+/** `<BloodDocs :content="md" @change="save" />`. Emits `ready` and `change` with the editor, `ops` with bytes. */
+export const BloodDocs: DefineComponent<{
   content?: string | TiptapNode;
   placeholder?: string;
   extensions?: Extension[];

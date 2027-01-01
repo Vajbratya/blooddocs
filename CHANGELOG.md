@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The engine is built with Blood 0.0.29 and is 248 KB, 5 KB smaller.
+- Rubric is now Blood Docs. The package is `blooddocs`, the files are `blooddocs.js` and `blooddocs.css`, the class is `.blooddocs` and the element is `<blood-docs>`.
+- The engine is built with Blood 0.0.29 and is 247 KB, 6 KB smaller.
 - Diagrams use the colors and the font of the page, in both themes.
 - Reading a Word file outside a browser says that it needs one.
 

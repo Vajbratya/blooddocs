@@ -1,7 +1,7 @@
 node_modules
 *.new
 *.tgz
-rubric-docs
+blooddocs-docs
 docs-data
 bench/.*
 test/.*

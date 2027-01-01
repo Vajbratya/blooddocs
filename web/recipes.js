@@ -1,5 +1,5 @@
 /** What the AI functions add up to. Each recipe is short on purpose: read it, copy it, change it. */
-import { Desk } from './rubric.js';
+import { Desk } from './blooddocs.js';
 import { agent, edit, json, write } from './ai.js';
 
 /** The caret that a model writes with. */

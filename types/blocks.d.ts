@@ -1,4 +1,4 @@
-import type { Editor, Extension } from './rubric.js';
+import type { Editor, Extension } from './blooddocs.js';
 
 export interface Note {
   id: number;

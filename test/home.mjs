@@ -44,7 +44,7 @@ const service = http
   .listen(0);
 const url = `http://127.0.0.1:${service.address().port}/v1`;
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rubric-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blooddocs-'));
 const start = (env) =>
   new Promise((f) => {
     const s = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url)), '0', dir], {
@@ -67,21 +67,21 @@ const ask = async (p, words) => {
 let { s, home, port } = await start({ AI_URL: url, AI_KEY: 'secret-key', AI_MODEL: 'big-1' });
 const { b, p, c } = await open('/test/page.html');
 await p.goto(home + '/#p-first1');
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await p.keyboard.type('Before');
 await p.keyboard.press('Enter');
 await ask(p, 'say hello');
 await p
-  .waitForFunction(() => rubric.editor.getMarkdown().includes('**model**'), null, { timeout: 5000 })
+  .waitForFunction(() => blooddocs.editor.getMarkdown().includes('**model**'), null, { timeout: 5000 })
   .catch(() => {});
-const md = (x) => x.evaluate(() => rubric.editor.getMarkdown());
+const md = (x) => x.evaluate(() => blooddocs.editor.getMarkdown());
 T('writes with the model of the server', (await md(p)) === 'Before\n\nHello from a **model**.', await md(p));
 T(
   'the server adds the key',
   seen.at(-1).key === 'Bearer secret-key' && seen.at(-1).body.model === 'big-1',
   JSON.stringify(seen.at(-1)).slice(0, 200),
 );
-const all = await p.evaluate(async () => (await (await fetch('/')).text()) + JSON.stringify(window.rubricHome));
+const all = await p.evaluate(async () => (await (await fetch('/')).text()) + JSON.stringify(window.blooddocsHome));
 T('the page never sees the key', !all.includes('secret-key'));
 await p.click('#act-authors');
 await wait(200);
@@ -95,8 +95,8 @@ T(
 const c2 = await b.newContext();
 const q = await c2.newPage();
 await q.goto(home + '/#p-first1');
-await q.waitForFunction('window.rubric');
-await q.waitForFunction(() => rubric.editor.getMarkdown().includes('Before'), null, { timeout: 5000 }).catch(() => {});
+await q.waitForFunction('window.blooddocs');
+await q.waitForFunction(() => blooddocs.editor.getMarkdown().includes('Before'), null, { timeout: 5000 }).catch(() => {});
 T('another browser gets the document', (await md(q)) === (await md(p)), await md(q));
 await q.click('.rb-page p');
 await q.keyboard.press('Home');
@@ -104,7 +104,7 @@ await q.keyboard.type('Right ');
 await wait(300);
 T('and its words arrive live', (await md(p)).startsWith('Right Before'), await md(p));
 await wait(800);
-T('kept in a file', fs.existsSync(path.join(dir, 'p-first1.rubric')), fs.readdirSync(dir).join());
+T('kept in a file', fs.existsSync(path.join(dir, 'p-first1.blooddocs')), fs.readdirSync(dir).join());
 
 // What the server refuses
 const raw = (path, headers = {}, method = 'GET') =>
@@ -152,7 +152,7 @@ s.kill();
 // Without one, the reader connects a model
 ({ s, home, port } = await start({ AI_URL: '', AI_KEY: '', AI_MODEL: '' }));
 await p.goto(home + '/#p-second2');
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await p.keyboard.press('Control+j');
 T('asks for a model', await p.locator('#model[open]').isVisible());
 await p.fill('#model input[type=url]', url);
@@ -176,7 +176,7 @@ T(
   (await p.locator('#model-names option').count()) === 2,
   await p.locator('#model-names option').count(),
 );
-await p.screenshot({ path: path.join(os.tmpdir(), 'rubric-model.png') });
+await p.screenshot({ path: path.join(os.tmpdir(), 'blooddocs-model.png') });
 await p.click('#model >> text=Use this model');
 await p.waitForSelector('#model', { state: 'detached', timeout: 5000 }).catch(() => {});
 T(
@@ -187,7 +187,7 @@ T(
 await p.click('.rb-page');
 await ask(p, 'say hello');
 await p
-  .waitForFunction(() => rubric.editor.getMarkdown().includes('**model**'), null, { timeout: 5000 })
+  .waitForFunction(() => blooddocs.editor.getMarkdown().includes('**model**'), null, { timeout: 5000 })
   .catch(() => {});
 T(
   'writes with the model of the reader',
@@ -195,12 +195,12 @@ T(
   await md(p),
 );
 await p.reload();
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await p.click('#act-more');
 T('remembers it', (await p.locator('.menu').textContent()).includes('small-1'), await p.locator('.menu').textContent());
 await p.click('.menu >> text=AI model');
 await p.click('#model >> text=Remove');
-T('and forgets it', (await p.evaluate(() => localStorage.getItem('rubric.model'))) === null);
+T('and forgets it', (await p.evaluate(() => localStorage.getItem('blooddocs.model'))) === null);
 s.kill();
 console.log(engine, 'home ok', ok, 'bad', bad, 'errs', p.errs.length);
 await b.close();

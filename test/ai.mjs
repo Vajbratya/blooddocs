@@ -2,7 +2,7 @@
 // small stand-in, so that the wire format is tested too.
 import fs from 'fs';
 import http from 'http';
-import { Desk, Doc } from '../web/rubric.js';
+import { Desk, Doc } from '../web/blooddocs.js';
 import * as ai from '../web/ai.js';
 import * as rc from '../web/recipes.js';
 import { sync } from '../web/sync.js';
@@ -12,7 +12,7 @@ let ok = 0,
 const T = (n, x, i = '') => {
   x ? ok++ : (bad++, console.log('FAIL', n, String(i).slice(0, 900)));
 };
-const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/rubric.wasm', import.meta.url)));
+const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/blooddocs.wasm', import.meta.url)));
 const wait = (t) => new Promise((r) => setTimeout(r, t));
 const desk = (c) => new Desk({ engine, content: c });
 const say =

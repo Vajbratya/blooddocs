@@ -5,8 +5,8 @@ Issues and pull requests are welcome.
 ## Setup
 
 ```sh
-git clone https://github.com/Vajbratya/rubric
-cd rubric
+git clone https://github.com/Vajbratya/blooddocs
+cd blooddocs
 npm install
 npx playwright install
 npm start        # http://localhost:8787
@@ -22,7 +22,7 @@ The JavaScript has no build step. The engine requires [Blood](https://blood-lang
 | Path                          | Contents                                                |
 | ----------------------------- | ------------------------------------------------------- |
 | `core/`                       | The engine, in Blood                                    |
-| `web/rubric.js`               | `Doc`, `Editor` and `Desk`                              |
+| `web/blooddocs.js`               | `Doc`, `Editor` and `Desk`                              |
 | `web/ai.js`, `web/recipes.js` | Model adapters, agents and recipes                      |
 | `web/app.js`                  | The demo application                                    |
 | `server.js`                   | The collaboration server                                |

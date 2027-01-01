@@ -1,6 +1,6 @@
 import { open, srv, base, engine } from './harness.mjs';
 const { b, p, c } = await open('/web/index.html');
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 p.setDefaultTimeout(6000);
 await p.waitForTimeout(500);
 let ok = 0,
@@ -8,7 +8,7 @@ let ok = 0,
 const T = (n, x, i = '') => {
   x ? ok++ : (bad++, console.log('FAIL', n, i));
 };
-const md = () => p.evaluate(() => rubric.editor.getMarkdown());
+const md = () => p.evaluate(() => blooddocs.editor.getMarkdown());
 const K = async (...k) => {
   for (const x of k) await p.keyboard.press(x);
 };
@@ -17,7 +17,7 @@ const shot = (n) => p.screenshot({ path: `/tmp/a-${n}.png` });
 const first = await md();
 // The first page draws its own blocks, although page view starts before they are known
 await p.evaluate(() => {
-  const e = rubric.editor;
+  const e = blooddocs.editor;
   const l = e.doc.list('outline');
   e.scroller.scrollTop = e.doc.top(l[l.length - 6]);
 });
@@ -27,7 +27,7 @@ T(
   (await p.locator('.speedo').count()) === 1 && (await p.locator('.race .job').count()) === 5,
   await p.locator('.race .job').count(),
 );
-await p.evaluate(() => (rubric.editor.scroller.scrollTop = 0));
+await p.evaluate(() => (blooddocs.editor.scroller.scrollTop = 0));
 await p.waitForTimeout(150);
 await p.click('.rb-heading1 + .rb-paragraph', { position: { x: 600, y: 90 } });
 await K('End');
@@ -44,7 +44,7 @@ await W('from slash');
 T(
   'slash',
   (await md()).includes('- [ ] from slash'),
-  (await md()).slice(200, 460) + JSON.stringify(await p.evaluate(() => rubric.editor.state)),
+  (await md()).slice(200, 460) + JSON.stringify(await p.evaluate(() => blooddocs.editor.state)),
 );
 await K('Shift+Home');
 T(
@@ -104,7 +104,7 @@ T('taken back', (await md()) === first, (await md()).slice(200, 420));
 await K('Control+z');
 // branch
 await p.evaluate(() => {
-  rubric.editor.setContent('# Plan\n\nThe quick brown fox jumps over the lazy dog.\n\nSecond paragraph.');
+  blooddocs.editor.setContent('# Plan\n\nThe quick brown fox jumps over the lazy dog.\n\nSecond paragraph.');
 });
 await p.click('#act-branch');
 await p.waitForTimeout(250);
@@ -140,7 +140,7 @@ await shot('authors');
 await p.click('#act-authors');
 // A redraw that nobody typed for, as when the authors are shown, leaves the caret where it is
 await p.evaluate(() => {
-  const e = rubric.editor;
+  const e = blooddocs.editor;
   e.focus('end');
   for (const v of e.views.values()) v.ver = v.shape = -1;
   e.draw();
@@ -162,7 +162,7 @@ await p.click('text=Add a column');
 await shot('table');
 T('table', (await md()).includes('| A | B |  |'), await md());
 // drag
-await p.evaluate(() => rubric.editor.setContent('one\n\ntwo\n\nthree'));
+await p.evaluate(() => blooddocs.editor.setContent('one\n\ntwo\n\nthree'));
 await p.waitForTimeout(100);
 const P = p.locator('#main .rb-paragraph');
 const bb = await P.nth(0).boundingBox();
@@ -185,23 +185,23 @@ await p.evaluate(() => {
   addEventListener('pagehide', () => localStorage.clear());
 });
 await p.goto(base + '/web/index.html');
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await q.goto(base + '/web/index.html');
-await q.waitForFunction('window.rubric');
+await q.waitForFunction('window.blooddocs');
 await q.waitForTimeout(700);
 await p.bringToFront();
 await p.click('.rb-heading1 + .rb-paragraph');
 await K('End');
 await W(' from tab one');
 await p.waitForTimeout(400);
-T('sync', (await q.evaluate(() => rubric.editor.getMarkdown())).includes('from tab one'));
+T('sync', (await q.evaluate(() => blooddocs.editor.getMarkdown())).includes('from tab one'));
 await q.bringToFront();
 await q.click('.rb-heading1');
-await q.keyboard.press('End');
+await q.evaluate(() => blooddocs.editor.run((d) => d.select(0, d.info(0).length)));
 await q.keyboard.type(' two');
 await q.waitForTimeout(500);
-const [x, y] = [await md(), await q.evaluate(() => rubric.editor.getMarkdown())];
-T('sync both', x === y && x.includes('# Rubric two'), x.slice(0, 60));
+const [x, y] = [await md(), await q.evaluate(() => blooddocs.editor.getMarkdown())];
+T('sync both', x === y && x.includes('# Blood Docs two'), x.slice(0, 60));
 await shot('peer');
 await q.close();
 // book
@@ -210,12 +210,12 @@ await p.click('#act-open');
 await p.waitForTimeout(80);
 await shot('menu');
 await p.click('text=562,000 words');
-await p.waitForFunction(() => rubric.editor.state.words > 500000, null, { timeout: 20000 });
+await p.waitForFunction(() => blooddocs.editor.state.words > 500000, null, { timeout: 20000 });
 await p.waitForTimeout(400);
 T('book opens clean', await p.locator('[aria-label=Undo]').isDisabled());
 await shot('book');
 await p.evaluate(() => {
-  const e = rubric.editor;
+  const e = blooddocs.editor;
   e.scroller.scrollTop = e.doc.height() / 2;
 });
 await p.waitForTimeout(300);
@@ -238,7 +238,7 @@ await shot('hit');
 await K('Escape');
 // Undo with nothing focused.
 {
-  await p.evaluate(() => rubric.editor.setContent('# One\n\ntwo'));
+  await p.evaluate(() => blooddocs.editor.setContent('# One\n\ntwo'));
   await p.click('.rb-heading1 + .rb-paragraph');
   const was = await md();
   await W('zz');
@@ -250,7 +250,7 @@ await K('Escape');
 }
 // Keys that come faster than the screen: nothing is drawn between the slash and Enter.
 await p.evaluate(() => {
-  const e = rubric.editor;
+  const e = blooddocs.editor;
   e.setContent('');
   e.focus('start');
   for (const c of '/todo') e.run((d) => d.insert(c, 1));
@@ -267,7 +267,7 @@ await p.waitForTimeout(1500);
 await W(' and more', { delay: 5 });
 await p.waitForTimeout(1200);
 await p.reload();
-await p.waitForFunction('window.rubric');
+await p.waitForFunction('window.blooddocs');
 await p.waitForTimeout(900);
 T('page came back', (await md()).trim() === 'kept and more', await md());
 await K('Control+z');

@@ -11,14 +11,14 @@ export const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export const local = {
   get(k) {
     try {
-      return localStorage.getItem('rubric.' + k);
+      return localStorage.getItem('blooddocs.' + k);
     } catch {
       return null;
     }
   },
   set(k, v) {
     try {
-      v === null ? localStorage.removeItem('rubric.' + k) : localStorage.setItem('rubric.' + k, v);
+      v === null ? localStorage.removeItem('blooddocs.' + k) : localStorage.setItem('blooddocs.' + k, v);
       return true;
     } catch {
       return false;
@@ -27,13 +27,21 @@ export const local = {
   keys() {
     try {
       return Object.keys(localStorage)
-        .filter((k) => k.startsWith('rubric.'))
-        .map((k) => k.slice(7));
+        .filter((k) => k.startsWith('blooddocs.'))
+        .map((k) => k.slice('blooddocs.'.length));
     } catch {
       return [];
     }
   },
 };
+// Pages that were saved while the editor was called Rubric.
+try {
+  for (const k of Object.keys(localStorage))
+    if (k.startsWith('rubric.')) {
+      localStorage.setItem('blooddocs.' + k.slice(7), localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+} catch {}
 const rnd = () => Math.random().toString(36).slice(2, 10);
 /** A database document holds 256 KB, and base64 text is a third longer than its bytes. */
 const PART = 170000;

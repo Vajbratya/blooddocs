@@ -1,9 +1,9 @@
-/** Rubric for Vue 3. `<Rubric :content="md" @change="save" />` */
+/** Blood Docs for Vue 3. `<BloodDocs :content="md" @change="save" />` */
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { loadEngine, Editor } from './rubric.js';
+import { loadEngine, Editor } from './blooddocs.js';
 
-export const Rubric = defineComponent({
-  name: 'Rubric',
+export const BloodDocs = defineComponent({
+  name: 'BloodDocs',
   props: {
     content: null,
     placeholder: String,

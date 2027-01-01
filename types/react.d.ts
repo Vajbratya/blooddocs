@@ -1,6 +1,6 @@
-import type { Editor, EditorOptions } from './rubric.js';
+import type { Editor, EditorOptions } from './blooddocs.js';
 
-export function useRubric(
+export function useBloodDocs(
   options?: Partial<EditorOptions> & {
     wasm?: string | URL;
     onChange?(e: Editor): void;
@@ -8,5 +8,5 @@ export function useRubric(
   },
   deps?: unknown[],
 ): [ref: { current: any }, editor: Editor | null];
-export function useRubricState<T>(editor: Editor | null, read: (e: Editor) => T): T | undefined;
-export const Rubric: any;
+export function useBloodDocsState<T>(editor: Editor | null, read: (e: Editor) => T): T | undefined;
+export const BloodDocs: any;

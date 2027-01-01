@@ -1,4 +1,4 @@
-/** Rubric for React 18 and 19. */
+/** Blood Docs for React 18 and 19. */
 import {
   createElement,
   useEffect,
@@ -8,11 +8,11 @@ import {
   useSyncExternalStore,
   forwardRef,
 } from 'react';
-import { loadEngine, Editor } from './rubric.js';
+import { loadEngine, Editor } from './blooddocs.js';
 
 /** Makes an editor when the element is on the page, and destroys it when it leaves.
  *  Returns [ref, editor]; `editor` is null until the engine has loaded. */
-export function useRubric(options = {}, deps = []) {
+export function useBloodDocs(options = {}, deps = []) {
   const ref = useRef(null);
   const [editor, set] = useState(null);
   const last = useRef(options);
@@ -37,7 +37,7 @@ export function useRubric(options = {}, deps = []) {
 }
 
 /** Reads something from the editor, and draws again only when it changes. */
-export function useRubricState(editor, read) {
+export function useBloodDocsState(editor, read) {
   const memo = useRef({ v: undefined, key: '' });
   const get = () => {
     if (!editor || editor.gone) return undefined;
@@ -61,11 +61,11 @@ export function useRubricState(editor, read) {
   );
 }
 
-export const Rubric = forwardRef(function Rubric(
+export const BloodDocs = forwardRef(function BloodDocs(
   { content, placeholder, extensions, editable, onChange, onOps, wasm, className, style, children },
   out,
 ) {
-  const [ref, editor] = useRubric({ content, placeholder, extensions, editable, onChange, onOps, wasm });
+  const [ref, editor] = useBloodDocs({ content, placeholder, extensions, editable, onChange, onOps, wasm });
   useImperativeHandle(out, () => editor, [editor]);
   return createElement(
     'div',

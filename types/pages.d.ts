@@ -1,5 +1,5 @@
 import type { PageSetup } from './docx.js';
-import type { Editor, Extension } from './rubric.js';
+import type { Editor, Extension } from './blooddocs.js';
 
 export interface Pager extends Extension {
   /** Whether the page view is on. */

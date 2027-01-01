@@ -1,10 +1,10 @@
 // Compares versions of documents in Node: accepted, the suggestions give the other version. Refused, they
 // leave the first one.
 import fs from 'node:fs';
-import { Desk } from '../web/rubric.js';
+import { Desk } from '../web/blooddocs.js';
 import { compare } from '../web/compare.js';
 
-const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/rubric.wasm', import.meta.url)));
+const engine = await WebAssembly.compile(fs.readFileSync(new URL('../web/blooddocs.wasm', import.meta.url)));
 let ok = 0;
 let bad = 0;
 const T = (n, x, i = '') => {
