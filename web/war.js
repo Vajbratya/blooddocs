@@ -209,6 +209,7 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
   const keys = new Set();
   const stick = { x: 0, y: 0, turn: 0, fire: false };
   let turn = 0;
+  let mouse = null;
   let frames = 0;
   let spent = 0;
   let pace = 0;
@@ -401,6 +402,11 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     const k = (a) => (keys.has(a) ? 1 : 0);
     const ahead = k('up') - k('down') - stick.y;
     const side = k('right') - k('left') + stick.x;
+    // Where the page may not hold the mouse, its edges go on turning.
+    if (!touch && !document.pointerLockElement && mouse !== null) {
+      const e = mouse - 0.5;
+      if (Math.abs(e) > 0.3) turn += (e - Math.sign(e) * 0.3) * 14 * dt;
+    }
     const spin = turn + (k('cw') - k('ccw')) * 2.4 * dt + stick.turn;
     turn = stick.turn = 0;
     let fire = false;
@@ -628,6 +634,7 @@ export async function play(ed, { host, tell = () => {}, left = () => {} }) {
     if (back && /^(KeyZ|KeyR|Control|Meta)/.test(e.code)) resume();
   });
   on(document, 'mousemove', (e) => {
+    mouse = (e.clientX - box.getBoundingClientRect().left) / box.clientWidth;
     if (running && !touch) turn += Math.max(-0.5, Math.min(0.5, e.movementX * 0.0026));
   });
   // Fingers: the left half of the page walks, the right half turns and fires.

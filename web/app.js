@@ -514,7 +514,9 @@ const open = async (id, content) => {
     // The game is a document that nobody keeps: every frame of it is an edit.
     const e = ed;
     store.set('last', id);
-    history.replaceState(null, '', '#' + PLAY);
+    try {
+      history.replaceState(null, '', '#' + PLAY);
+    } catch {}
     $('#saved').textContent = '';
     const { play } = await import('./war.js');
     if (ed !== e) return;
