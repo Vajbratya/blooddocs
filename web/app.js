@@ -483,7 +483,7 @@ const open = async (id, content) => {
   let cls = '';
   if (id === GUIDE) {
     doc.apply(guideBytes);
-    cls = 'guide';
+    cls = 'guide front';
   } else if (id === DOCS) {
     if (!docsBytes) {
       const md = await fetch(new URL('./docs.md', import.meta.url)).then((r) => r.text());
@@ -1194,7 +1194,8 @@ const toc = () => {
   for (let i = 0; i < Math.min(a.length, 1600); i += 2) {
     const id = a[i];
     const t = ed.doc.text(id).trim();
-    if (!t) continue;
+    // The name of the guide is on its cover.
+    if (!t || (page === GUIDE && !i)) continue;
     const level = a[i + 1];
     const el = h('button', { className: 'l' + level, type: 'button', onclick: () => jump(id) }, t);
     if (level < 3) part = el;
@@ -1223,6 +1224,8 @@ const mark = () => {
   // The headings belong to one document, and another one may be on screen before they are listed again.
   if (!rows.length || toc.of !== ed.doc.e || !$('#toc').offsetParent) return;
   const y = ed.scroller.scrollTop + 90 - (ed.padTop ?? 0);
+  // The cover of the guide has the whole width, and the contents come after it.
+  $('#toc').classList.toggle('away', page === GUIDE && y < ed.doc.top(rows[0].id));
   let lo = 0;
   let hi = rows.length - 1;
   while (lo < hi) {
@@ -1750,6 +1753,7 @@ const handle = (e) => {
     if (!v?.el.isConnected) return (g.hidden = true);
     const o = e.overlay.getBoundingClientRect();
     const r = v.el.getBoundingClientRect();
+    if (page === GUIDE && v.el.matches('.rb-top, .rb-lead')) return (g.hidden = true);
     const cs = getComputedStyle(v.el);
     const lh = parseFloat(cs.lineHeight) || 27;
     g.style.transform = `translate(${Math.max(0, r.left - o.left - 52)}px, ${r.top - o.top + (parseFloat(cs.paddingTop) || 0) + Math.min(lh, 40) / 2 - 14}px)`;

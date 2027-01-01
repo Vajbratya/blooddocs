@@ -797,6 +797,50 @@ footer #saved {
   margin-left: -0.03em;
   clip-path: inset(-100px -100vmax -0.5px);
 }
+#desk:has(> #main.front) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#desk:has(> #main.front) #toc {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: 264px;
+  border: 0;
+  transition:
+    opacity 0.25s,
+    visibility 0.25s;
+}
+#desk:has(> #main.front) #toc.away {
+  opacity: 0;
+  visibility: hidden;
+}
+@media (max-width: 1420px) {
+  #desk:has(> #main.front) #toc {
+    display: none;
+  }
+}
+/* The guide opens on a full cover: everything on one axis, and the battle along its foot. */
+.front .rb-page {
+  max-width: 760px;
+}
+.front .rb-heading1.rb-top {
+  font-size: clamp(72px, 11vw, 168px);
+  padding: clamp(10px, 4vh, 48px) 0 clamp(26px, 3.4vw, 46px);
+  margin: 0 -60px;
+  text-align: center;
+  white-space: nowrap;
+}
+.guide.front .rb-lead {
+  margin: 0 -30px;
+  text-align: center;
+  text-wrap: balance;
+}
+.guide.front .rb-lead-end {
+  padding-bottom: clamp(104px, 13vw, 178px);
+}
+.guide.front .rb-lead-end + .rb-heading2 {
+  padding-top: 148px;
+}
 .docs .rb-heading1.rb-top {
   font-size: clamp(62px, 13.6vw, 136px);
 }
@@ -829,7 +873,7 @@ footer #saved {
 }
 .leap canvas {
   position: absolute;
-  transform-origin: 80% 42%;
+  transform-origin: 50% 88%;
 }
 @media (max-width: 760px) {
   .guide .rb-page {
@@ -848,6 +892,16 @@ footer #saved {
   }
   .docs .rb-heading1.rb-top {
     font-size: 14.6vw;
+  }
+}
+@media (max-width: 860px) {
+  .guide.front .rb-lead,
+  .front .rb-heading1.rb-top {
+    margin: 0;
+  }
+  .front .rb-heading1.rb-top {
+    font-size: 19.5vw;
+    padding: 14px 0 30px;
   }
 }
 /* A tab in the docs' code starts a comment, so the comments stand in one column. */

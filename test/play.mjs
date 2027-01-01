@@ -10,7 +10,22 @@ const T = (name, good, info = '') => {
 };
 const { b, p } = await open('/web/index.html');
 await p.waitForSelector('.cover');
-T('the cover is alive', await p.evaluate(() => document.querySelector('.cover').width > 300));
+const inked = () =>
+  p.evaluate(() => {
+    const c = document.querySelector('.cover');
+    const k = c.width / c.clientWidth;
+    const y = Math.round((c.clientHeight - 150 - 70) * k);
+    const d = c.getContext('2d').getImageData(0, y, c.width, Math.round(70 * k)).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 60 && d[i + 3] > 200) n++;
+    return n;
+  });
+let marched = 0;
+for (let i = 0; i < 80 && marched < 200; i++) {
+  await p.waitForTimeout(250);
+  marched = await inked();
+}
+T('two armies march in on the cover', marched > 200, marched);
 await p.locator('.rb-lead a[href$="#play"]').click();
 const until = (f, a) => p.waitForFunction(f, a, { timeout: 30000 * (+process.env.SLOW || 1) });
 await until(() => blooddocs.page === 'play' && blooddocs.game);
